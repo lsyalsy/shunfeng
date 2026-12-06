@@ -42,11 +42,12 @@ class Grid:
         self.bfs_count = 0
         self.bfs_time = 0.0
 
-    def field(self, goal: Coord, avoid=frozenset(), box=None):
+    def field(self, goal: Coord, avoid=frozenset(), box=None, src=None):
         """到 goal 的最短步数场；avoid 中的格视为不可通行。
 
         box=(x0, y0, x1, y1) 时只在盒内做 BFS（盒外为 INF），用于改道这类
-        局部重算，比全域 BFS 快一个数量级。
+        局部重算，比全域 BFS 快一个数量级。src 给定时一旦 BFS 波及 src 就
+        提前收工——贪心下降只需要 src 到 goal 这一条走廊上的距离。
         """
         if box is None:
             key = (goal, avoid)
@@ -57,9 +58,9 @@ class Grid:
             if not avoid:
                 self._fields[key] = f
             return f
-        return self._bfs(goal, avoid, box)
+        return self._bfs(goal, avoid, box, src)
 
-    def _bfs(self, goal: Coord, avoid, box=None) -> np.ndarray:
+    def _bfs(self, goal: Coord, avoid, box=None, src=None) -> np.ndarray:
         import time
         t0 = time.perf_counter()
         if box is None:
@@ -78,6 +79,10 @@ class Grid:
         seen[gx, gy] = True
         frontier = seen.copy()
         step = 0
+        sx = sy = -1
+        if src is not None and x0 <= src[0] < x1 and y0 <= src[1] < y1:
+            sx, sy = src[0] - x0, src[1] - y0
+            walk[sx, sy] = True     # 起点必须可通行：改道拼接后当前格可能已在 avoid 里
         while frontier.any():
             step += 1
             nxt = np.zeros_like(frontier)
@@ -90,6 +95,8 @@ class Grid:
             sub[nxt] = step
             seen |= nxt
             frontier = nxt
+            if sx >= 0 and seen[sx, sy]:
+                break
         if box is None:
             d = sub
         else:
@@ -131,55 +138,12 @@ class Grid:
     def local_path(self, start: Coord, goal: Coord, radius: int = 6,
                    avoid=frozenset(), head: int = 0):
         """在 start/goal 包围盒外扩 radius 的小窗口内寻路，避开 avoid 中的格。"""
-        x0 = max(0, min(start[0], goal[0]) - radius)
-        x1 = min(self.nx, max(start[0], goal[0]) + radius + 1)
-        y0 = max(0, min(start[1], goal[1]) - radius)
-        y1 = min(self.ny, max(start[1], goal[1]) + radius + 1)
-        W, H = x1 - x0, y1 - y0
-        free = np.zeros((W, H), dtype=bool)
-        for x in range(x0, x1):
-            for y in range(y0, y1):
-                if self.free[x, y] and (x, y) not in avoid:
-                    free[x - x0, y - y0] = True
-        sx, sy = start[0] - x0, start[1] - y0
-        gx, gy = goal[0] - x0, goal[1] - y0
-        free[gx, gy] = True
-        free[sx, sy] = True
-        d = np.full((W, H), INF, dtype=np.int32)
-        d[gx, gy] = 0
-        frontier = np.zeros((W, H), dtype=bool)
-        frontier[gx, gy] = True
-        step = 0
-        while frontier.any():
-            step += 1
-            nxt = np.zeros_like(frontier)
-            nxt[1:, :] |= frontier[:-1, :]
-            nxt[:-1, :] |= frontier[1:, :]
-            nxt[:, 1:] |= frontier[:, :-1]
-            nxt[:, :-1] |= frontier[:, 1:]
-            nxt &= free
-            nxt &= (d >= INF)
-            d[nxt] = step
-            frontier = nxt
-        if d[sx, sy] >= INF:
-            return None
-        path = [start]
-        cur, hd = (sx, sy), head
-        while cur != (gx, gy):
-            cx, cy = cur
-            bd = d[cx, cy]
-            best = None
-            for i, (dx, dy) in enumerate(DIRS):
-                x, y = cx + dx, cy + dy
-                if 0 <= x < W and 0 <= y < H and d[x, y] < bd:
-                    if best is None or (i == hd and best[0] != hd):
-                        best = (i, (x, y))
-            if best is None:
-                return None
-            hd = best[0]
-            cur = best[1]
-            path.append((cur[0] + x0, cur[1] + y0))
-        return path
+        box = (max(0, min(start[0], goal[0]) - radius),
+               max(0, min(start[1], goal[1]) - radius),
+               min(self.nx, max(start[0], goal[0]) + radius + 1),
+               min(self.ny, max(start[1], goal[1]) + radius + 1))
+        d = self._bfs(goal, avoid, box, src=start)
+        return self.path(start, goal, d, head)
 
     def path(self, start: Coord, goal: Coord, field: np.ndarray, head: int = 0):
         """沿距离场贪心下降取一条最短路；同层优先保持当前朝向以减少转向。"""

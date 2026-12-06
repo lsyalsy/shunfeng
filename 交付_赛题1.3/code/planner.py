@@ -56,6 +56,7 @@ class Planner:
         self.fail_reasons: dict = {}
         self.allow_late = False
         self._park: frozenset = frozenset()
+        self.tail_cars: dict = {}
         self._tmin: dict = {}
         self._must: dict = {}
         self._pos = np.array([[c.pos[0], c.pos[1]] for c in cars], dtype=np.int32)
@@ -205,23 +206,23 @@ class Planner:
             car.home = cell
         self.parking = used
 
+    def _box(self, cur: Coord, goal: Coord, m: int = 20):
+        """改道用的局部搜索窗口：cur/goal 包围盒外扩 m 格。"""
+        return (max(0, min(cur[0], goal[0]) - m),
+                max(0, min(cur[1], goal[1]) - m),
+                min(self.g.nx, max(cur[0], goal[0]) + m + 1),
+                min(self.g.ny, max(cur[1], goal[1]) + m + 1))
+
     def _field_for(self, cache: dict, goal: Coord, base_avoid, extra=frozenset(),
-                   cur: Coord | None = None):
-        """取到 goal 的距离场；带改道时只在 cur/goal 包围盒外扩 30 格内重算。"""
+                   cur: Coord | None = None, m: int = 20):
+        """取到 goal 的距离场；带改道时只在局部窗口内重算并提前收工。"""
         if not extra:
             f = cache.get(goal)
             if f is None:
                 f = self.g.field(goal, base_avoid)
                 cache[goal] = f
             return f
-        box = None
-        if cur is not None:
-            m = 30
-            box = (max(0, min(cur[0], goal[0]) - m),
-                   max(0, min(cur[1], goal[1]) - m),
-                   min(self.g.nx, max(cur[0], goal[0]) + m + 1),
-                   min(self.g.ny, max(cur[1], goal[1]) + m + 1))
-        return self.g.field(goal, base_avoid | extra, box)
+        return self.g.field(goal, base_avoid | extra, self._box(cur, goal, m), cur)
 
     def _free_window(self, cell: Coord, t_from: int, dur: int, me: int) -> int:
         """返回最小的 t >= t_from，使 cell 在 [t, t+dur] 内对本车可用。"""
@@ -349,6 +350,16 @@ class Planner:
                 if reroutes > self.max_reroute:
                     self._legfail["改道耗尽"] = self._legfail.get("改道耗尽", 0) + 1
                     return None
+                # 先做局部绕行：小窗口内绕开阻塞格，再接回原路径。
+                # 整段重算的窗口在长距离载货段上几乎等于全图，代价高一个量级。
+                j = min(i + 6, len(path) - 1)
+                if j > i:
+                    det = self.g.local_path(cur, path[j], 6,
+                                             avoid | {nxt}, head)
+                    if det is not None and len(det) > 1:
+                        path = [cur] + det[1:] + path[j + 1:]
+                        i = 1
+                        continue
                 avoid.add(nxt)
                 p2 = path_fn(cur, frozenset(avoid), head)
                 if p2 is None or len(p2) < 2:
@@ -388,14 +399,53 @@ class Planner:
         return tot
 
     # -------------------------------------------------------------------- 派单
+    def _reserve_tail(self):
+        """为最后一批任务预留专车。
+
+        最后一批任务到达时，停在它取笼点的车往往都在忙别的，空驶延误能到
+        100 秒以上，直接决定「最后放笼时刻」。这里给最后一批涉及的每个取笼点
+        按任务数预留车，并禁止它们接会拖到最后的活，保证任务到达时车就在旁边。
+        """
+        self.tail_cars: dict = {}
+        if not self.tasks:
+            return
+        last_arr = max(t.arrive for t in self.tasks)
+        need: dict = {}
+        for t in self.tasks:
+            if t.arrive == last_arr:
+                need[t.pick] = need.get(t.pick, 0) + 1
+        used: set = set()
+        for u, k in sorted(need.items(), key=lambda z: -z[1]):
+            cand = []
+            for car in self.cars:
+                if car.i in used:
+                    continue
+                d = abs(car.home[0] - u[0]) + abs(car.home[1] - u[1])
+                cand.append((0 if car.home_u == u else 1, d, car.i))
+            cand.sort()
+            for _, _, i in cand[:k]:
+                used.add(i)
+                self.tail_cars[i] = last_arr
+        self.log(f"  尾批预留：{len(self.tail_cars)} 台车专供到达 "
+                 f"{last_arr:.0f} 的 {sum(need.values())} 单")
+
+    def _u_free(self, task) -> dict:
+        """取笼点最早什么时候能空出 ps 秒（按取笼耗时分两档）。每单只算一次。"""
+        U = task.pick
+        out: dict = {}
+        for ps in set(int(v) for v in self.rt["取笼耗时(秒)"].values()):
+            out[ps] = self._free_window(U, int(task.arrive), ps, -1)
+        return out
+
     def _candidates(self, task, limit: int | None = None,
-                    on_time_only: bool = False) -> list:
+                    on_time_only: bool = False, tu: dict | None = None) -> list:
         """候选车按「能否按时」排序；on_time_only 时直接剔除注定超时的车。"""
         U, D = task.pick, task.drop
         fU, fD = self.fU[U], self.fD[D]
         d = fU[self._pos[:, 0], self._pos[:, 1]]
         loaded = int(fD[U[0], U[1]])
         ds = int(self.rt["放笼耗时(秒)"])
+        tu = tu or self._u_free(task)
         out = []
         for car in self.cars:
             dd = int(d[car.i])
@@ -404,8 +454,11 @@ class Planner:
             ps = int(self.rt["取笼耗时(秒)"][
                 "全向" if car.kind == "omni" else "差速"])
             turn = 0 if car.kind == "omni" else 4
-            arr = max(car.t + dd + turn, task.arrive)
+            arr = max(car.t + dd + turn, tu[ps])
             fin = arr + ps + loaded + ds
+            tl = self.tail_cars.get(car.i)
+            if tl is not None and task.arrive < tl and fin + 300 > tl:
+                continue          # 尾批专车：不接会拖到最后的活
             late = fin > task.deadline
             if late and on_time_only:
                 continue
@@ -413,7 +466,7 @@ class Planner:
         out.sort(key=lambda z: (z[0], z[1], z[2]))
         return [z[3] for z in out[:limit or self.cand]]
 
-    def serve(self, car: Car, task) -> bool:
+    def serve(self, car: Car, task, tu: dict | None = None) -> bool:
         rt = self.rt
         kind = car.kind
         ps = int(rt["取笼耗时(秒)"]["全向" if kind == "omni" else "差速"])
@@ -431,14 +484,18 @@ class Planner:
                     p = self.g.local_path(cur, U, R, other | av, hd)
                     if p is not None:
                         return p
-            f = self._field_for(self.fU, U, frozenset(), av, cur)
-            return self.g.path(cur, U, f, hd)
+            p = self.g.path(cur, U, self._field_for(self.fU, U, frozenset(), av, cur), hd)
+            if p is None:
+                p = self.g.path(cur, U, self.fU[U], hd)
+            return p
 
         path = fn1(start, frozenset(), shead)
         if path is None:
             return self._fail("停车格到取笼点无路")
         d = len(path) - 1
-        t_dep = int(task.arrive) - d - self._path_turn(path, shead, kind)
+        # 取笼点最早什么时候能空出 ps 秒：车按这个时刻抵达，不做无谓的原地等待
+        t_tgt = max(int(task.arrive), (tu or self._u_free(task))[ps])
+        t_dep = t_tgt - d - self._path_turn(path, shead, kind)
         if t_dep < car.t:
             t_dep = car.t
         r = None
@@ -447,9 +504,9 @@ class Planner:
                               hold=ps, max_wait=60)
             if r is None:
                 return self._fail("空驶段规划失败")
-            if r[1] >= task.arrive:
+            if r[1] >= t_tgt:
                 break
-            t_dep += int(task.arrive) - r[1]
+            t_dep += t_tgt - r[1]
         else:
             return self._fail("到达约束无法满足")
         occ1, t_arr, head1 = r
@@ -464,11 +521,19 @@ class Planner:
             f = self._field_for(self.fD, D, self._park, av, cur)
             p = self.g.path(cur, D, f, hd)
             if p is None and av:
-                p = self.g.path(cur, D, self.g.field(D, self._park | av), hd)
+                p = self.g.path(cur, D, self._field_for(
+                    self.fD, D, self._park, av, cur, m=45), hd)
             if p is None:
+                p = self.g.path(cur, D, self._field_for(
+                    self.fD, D, frozenset(), av, cur, m=45), hd)
+            if p is None:        # 车被停车格围死：不避让停车格，靠等待与改道
                 p = self.g.path(cur, D, self.g.field(D), hd)
             return p
 
+        # 放笼点若被长期占用，直接判失败，不必先花时间规划载货段
+        t_d = self._free_window(D, t_arr + ps + loaded, ds, -1)
+        if not self.allow_late and t_d + ds > task.deadline:
+            return self._fail("放笼点被占")
         r = self.plan_leg(U, head1, kind, car.i, D, fn2, t_arr + ps,
                           hold=ds, max_wait=90)
         if r is None:
@@ -489,7 +554,10 @@ class Planner:
             f = self._field_for(self.fP, home, base, av, cur)
             p = self.g.path(cur, home, f, hd)
             if p is None and av:
-                p = self.g.path(cur, home, self.g.field(home, base | av), hd)
+                p = self.g.path(cur, home, self._field_for(
+                    self.fP, home, base, av, cur, m=45), hd)
+            if p is None:        # 车被围死：退回不避让的场
+                p = self.g.path(cur, home, self.g.field(home), hd)
             return p
 
         r = self.plan_leg(D, head2, kind, car.i, home, fn3, finish, max_wait=180)
@@ -518,6 +586,7 @@ class Planner:
         """按到达时刻推进，同一时刻内「最晚必须开始取笼」越紧的越先排。
         前三轮只接受按时方案，最后一轮才允许超时兜底，保证不丢单。"""
         done = 0
+        self._reserve_tail()
         pending = sorted(self.tasks,
                          key=lambda t: (t.arrive, self._must[t.tid]))
         for rnd in range(4):
@@ -525,11 +594,12 @@ class Planner:
             left = []
             for k, task in enumerate(pending):
                 t0 = time.perf_counter()
-                pool = self._candidates(task, len(self.cars), not self.allow_late)
+                tu = self._u_free(task)
+                pool = self._candidates(task, len(self.cars), not self.allow_late, tu)
                 hit = False
                 for lim in (self.cand, self.cand * 3, len(self.cars)):
                     for car in pool[:lim]:
-                        if self.serve(car, task):
+                        if self.serve(car, task, tu):
                             hit = True
                             break
                     if hit:
