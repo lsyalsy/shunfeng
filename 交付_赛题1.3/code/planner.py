@@ -1,0 +1,551 @@
+# -*- coding: utf-8 -*-
+"""调度与轨迹规划。
+
+设计要点
+--------
+1. 停车位预置：任务松紧度极紧（最紧的单只留 33 秒给空驶+等待），因此空闲车
+   不停在放笼点，而是停在取笼点旁「背货侧」的停车格，空驶几乎为 0。
+2. 回程不占时限：放笼完成后才回停车位，回程距离不消耗单笼截止。
+3. 全向车保持朝向平移（官方口径转向 0 耗时），差速车按 90°/2 秒转向。
+4. 严格到达约束：到达 U 的时刻不早于任务到达时刻，之后才开始取笼。
+5. 逐秒无冲突：时空预约表同时管「有限时段占用」「无限期停车占位」「对向边」。
+   所有寻路距离场都把停车格当作障碍，避免车流穿过停车带；走不通就等待，
+   超过阈值改道，仍不行则换车；整单全部规划成功才提交，失败不留半截状态。
+"""
+from __future__ import annotations
+
+import time
+
+import numpy as np
+
+from core import Car, DIRS, DIR_OF, Grid, INF, Reservation, rot_seconds
+
+Coord = tuple[int, int]
+
+
+class Planner:
+    def __init__(self, scene, grid: Grid, cars: list, tasks: list,
+                 horizon: int = 4800, log=print,
+                 max_wait: int = 20, max_wait_target: int = 200,
+                 max_reroute: int = 4, cand: int = 16):
+        self.sc = scene
+        self.g = grid
+        self.cars = cars
+        self.tasks = tasks
+        self.rt = scene.params
+        self.horizon = horizon
+        self.log = log
+        self.max_wait = max_wait
+        self.max_wait_target = max_wait_target
+        self.max_reroute = max_reroute
+        self.cand = cand
+
+        self.res = Reservation()
+        self.fU: dict = {}
+        self.fD: dict = {}
+        self.fP: dict = {}
+        self.parking: set = set()
+        self.special = (set(scene.upoints.values()) | set(scene.dpoints.values())
+                        | set(scene.cards.values()) | set(scene.chargers)
+                        | set(scene.waits))
+        self.Ucells = set(scene.upoints.values())
+        self._legfail: dict = {}
+        self.plan_rows: list = []
+        self.step_ms: list = []
+        self.unserved: list = []
+        self.fail_reasons: dict = {}
+        self.allow_late = False
+        self._park: frozenset = frozenset()
+        self._tmin: dict = {}
+        self._must: dict = {}
+        self._pos = np.array([[c.pos[0], c.pos[1]] for c in cars], dtype=np.int32)
+
+    def _fail(self, why: str):
+        self.fail_reasons[why] = self.fail_reasons.get(why, 0) + 1
+        return False
+
+    # ------------------------------------------------------------------ 预处理
+    def prepare(self):
+        self._assign_parking()
+        park = frozenset(self.parking)
+        self._park = park
+        t0 = time.perf_counter()
+        for c in set(t.pick for t in self.tasks):
+            self.fU[c] = self.g.field(c)
+        for c in set(t.drop for t in self.tasks):
+            self.fD[c] = self.g.field(c, park)     # 载货段绕开停车带
+        ds = int(self.rt["放笼耗时(秒)"])
+        psd = int(self.rt["取笼耗时(秒)"]["差速"])
+        fixed = 0
+        for t in self.tasks:
+            f = self.fD[t.drop]
+            d = int(f[t.pick[0], t.pick[1]])
+            if d >= INF:                            # 停车带把路堵死，退回不避让的场
+                f = self.g.field(t.drop)
+                self.fD[t.drop] = f
+                d = int(f[t.pick[0], t.pick[1]])
+                fixed += 1
+            self._tmin[t.tid] = psd + d + ds
+            self._must[t.tid] = t.deadline - self._tmin[t.tid]
+        self.log(f"  距离场：U {len(self.fU)} + D {len(self.fD)}"
+                 f"（载货场避让 {len(park)} 个停车格，回退 {fixed} 次），"
+                 f"耗时 {time.perf_counter() - t0:.1f}s")
+        self._reposition()
+        self.log(f"  累计 BFS {self.g.bfs_count} 次 / {self.g.bfs_time:.1f}s")
+
+    # -------------------------------------------------------------- 停车位分配
+    def _park_pool(self, u: Coord, side: int, R: int = 4):
+        """取笼点旁的候选停车格，只放在背货侧、且不占取笼点所在列。"""
+        out = []
+        for dx in range(-R, R + 1):
+            if dx == 0 or (dx > 0) == (side > 0):
+                continue
+            for dy in range(-(R - abs(dx)), R - abs(dx) + 1):
+                x, y = u[0] + dx, u[1] + dy
+                if not (0 <= x < self.g.nx and 0 <= y < self.g.ny):
+                    continue
+                if not self.g.free[x, y] or (x, y) in self.special:
+                    continue
+                open4 = 0
+                for ddx, ddy in DIRS:
+                    xx, yy = x + ddx, y + ddy
+                    if (0 <= xx < self.g.nx and 0 <= yy < self.g.ny
+                            and self.g.free[xx, yy]):
+                        open4 += 1
+                score = (abs(dx) + abs(dy)) + (0 if open4 == 4 else 2.0)
+                out.append((score, (x, y)))
+        out.sort()
+        return [c for _, c in out]
+
+    def _assign_parking(self):
+        n = len(self.cars)
+        cnt: dict = {}
+        for t in self.tasks:
+            cnt[t.pick] = cnt.get(t.pick, 0) + 1
+        total = max(len(self.tasks), 1)
+        need = {u: max(1, int(round(n * c / total))) for u, c in cnt.items()}
+        while sum(need.values()) > n:
+            u = max(need, key=lambda k: need[k])
+            need[u] -= 1
+        while sum(need.values()) < n:
+            u = max(need, key=lambda k: need[k])
+            need[u] += 1
+
+        # 车 → 取笼点：按曼哈顿距离贪心匹配
+        pairs = []
+        for car in self.cars:
+            sx, sy = car.pos
+            for u in need:
+                pairs.append((abs(sx - u[0]) + abs(sy - u[1]), car.i, u))
+        pairs.sort()
+        left = dict(need)
+        for d, ci, u in pairs:
+            if left.get(u, 0) <= 0:
+                continue
+            car = self.cars[ci]
+            if car.home_u is not None:
+                continue
+            car.home_u = u
+            left[u] -= 1
+        for car in self.cars:
+            if car.home_u is None:
+                car.home_u = max(need, key=lambda k: need[k])
+
+        # 每个取笼点的出货方向：货主要往东发，停车格就放西侧
+        acc: dict = {}
+        for t in self.tasks:
+            a = acc.setdefault(t.pick, [0, 0])
+            a[0] += t.drop[0] - t.pick[0]
+            a[1] += 1
+        side = {u: (1 if v[0] >= 0 else -1) for u, v in acc.items()}
+
+        starts = {c.pos for c in self.cars}
+        # 停车格半径随车数自适应：车越多停车带越密，密到一定程度车就回不到
+        # 自己的取笼点，所以按「每个取笼点摊到几台车」放大搜索半径。
+        per_u = n / max(len(need), 1)
+        R = 4 if per_u <= 3.0 else int(-(-(per_u / 0.12) ** 0.5 // 1))
+        self.log(f"  停车格半径 R={R}（每个取笼点约 {per_u:.1f} 台车）")
+        used: set = set()
+
+        def clash(cell, d=1):
+            for dx in range(-d, d + 1):
+                for dy in range(-(d - abs(dx)), d - abs(dx) + 1):
+                    if (cell[0] + dx, cell[1] + dy) in used:
+                        return True
+            return False
+
+        pools: dict = {}
+        for car in self.cars:
+            u = car.home_u
+            if u not in pools:
+                pools[u] = self._park_pool(u, side.get(u, 1), R)
+            pool = pools[u]
+            cell = None
+            if car.pos in pool and not clash(car.pos):
+                cell = car.pos                    # 起点本身合格，原地当停车位
+            else:
+                # 停车格之间保持至少 1 格间隔，保证每台车都有路回到自己的取笼点
+                for c in pool:
+                    if c not in used and c not in starts and not clash(c):
+                        cell = c
+                        break
+                if cell is None:
+                    for c in pool:
+                        if c not in used and c not in starts:
+                            cell = c
+                            break
+                if cell is None:
+                    for c in pool:
+                        if c not in used:
+                            cell = c
+                            break
+            if cell is None:
+                cell = car.pos
+            used.add(cell)
+            car.home = cell
+        self.parking = used
+
+    def _field_for(self, cache: dict, goal: Coord, base_avoid, extra=frozenset(),
+                   cur: Coord | None = None):
+        """取到 goal 的距离场；带改道时只在 cur/goal 包围盒外扩 30 格内重算。"""
+        if not extra:
+            f = cache.get(goal)
+            if f is None:
+                f = self.g.field(goal, base_avoid)
+                cache[goal] = f
+            return f
+        box = None
+        if cur is not None:
+            m = 30
+            box = (max(0, min(cur[0], goal[0]) - m),
+                   max(0, min(cur[1], goal[1]) - m),
+                   min(self.g.nx, max(cur[0], goal[0]) + m + 1),
+                   min(self.g.ny, max(cur[1], goal[1]) + m + 1))
+        return self.g.field(goal, base_avoid | extra, box)
+
+    def _free_window(self, cell: Coord, t_from: int, dur: int, me: int) -> int:
+        """返回最小的 t >= t_from，使 cell 在 [t, t+dur] 内对本车可用。"""
+        t = t_from
+        while True:
+            bad = -1
+            for k in range(t, t + dur + 1):
+                if self.res.blocked(cell, k, me):
+                    bad = k
+                    break
+            if bad < 0:
+                return t
+            t = bad + 1
+
+    # ---------------------------------------------------------------- 初始归位
+    def _reposition(self):
+        """t=0 时每台车从官方初态格开到自己的停车格。"""
+        for car in self.cars:
+            self.res.set_park(car.pos, car.i, 0)
+            if car.home != car.pos:
+                self.res.set_park(car.home, car.i, 0)
+            car.occupy(0, 0, car.pos, "start", car.head)
+        park = frozenset(self.parking)
+        moved = 0
+        done = []
+        for car in self.cars:
+            if car.pos == car.home:
+                car.t = 0
+                continue
+            u = car.home_u
+
+            def fn(cur, av, hd, uu=u):
+                f = self._field_for(self.fU, uu, frozenset(), av, cur)
+                p = self.g.path(cur, uu, f, hd)
+                if p is None and av:
+                    p = self.g.path(cur, uu, self.g.field(uu, av), hd)
+                return p
+
+            r = self.plan_leg(car.pos, car.head, car.kind, car.i, u, fn, 0)
+            if r is None:
+                self.res.clear_park(car.home, car.i)
+                car.home = car.pos
+                car.t = 0
+                continue
+            occ_a, t_u, head_a = r
+            other = park - {car.home}
+
+            def fn2(cur, av, hd, hm=car.home, o=other):
+                return self.g.local_path(cur, hm, 10, o | av, hd)
+
+            r = self.plan_leg(u, head_a, car.kind, car.i, car.home, fn2, t_u)
+            if r is None:
+                self.res.clear_park(car.home, car.i)
+                car.home = car.pos
+                car.t = 0
+                continue
+            occ_b, t_home, head_b = r
+            self.commit(car, occ_a + occ_b, prev=(0, car.pos))
+            car.head = head_b
+            done.append((car, car.segs[0][2], t_home))
+            moved += 1
+        for car, start, t_home in done:
+            self.res.clear_park(start, car.i)
+            self.res.add([(0, start)])
+            car.pos = car.home
+            car.t = t_home
+            self.res.set_park(car.home, car.i, t_home)
+        for car in self.cars:
+            self._pos[car.i, 0] = car.pos[0]
+            self._pos[car.i, 1] = car.pos[1]
+        self.log(f"  初始归位：{moved} 台车移动到停车格")
+
+    # ------------------------------------------------------------------ 轨迹段
+    def plan_leg(self, start: Coord, head: int, kind: str, me: int,
+                 target: Coord, path_fn, t0: int, hold: int = 0,
+                 max_wait: int | None = None):
+        """沿 path_fn(当前格, avoid) 给出的路径行走，遇阻等待、超时改道。
+
+        hold 表示到达 target 后还要在该格连续占用多少秒（取笼/放笼），
+        最后一步会连同这段占位一起检查。
+        返回 (occ, 到达时刻, 到达朝向)，occ 覆盖 t0+1..到达。
+        """
+        res = self.res
+        cur, t = start, t0
+        occ: list = []
+        avoid: set = set()
+        reroutes = 0
+        mw = self.max_wait if max_wait is None else max_wait
+        path = path_fn(start, frozenset(), head)
+        if path is None:
+            return None
+        i = 1
+        while i < len(path):
+            nxt = path[i]
+            nd = DIR_OF[(nxt[0] - cur[0], nxt[1] - cur[1])]
+            turn = 0 if kind == "omni" else rot_seconds(head, nd, "diff", self.rt)
+            te = t + turn + 1
+            last = (nxt == target)
+            wmax = self.max_wait_target if last else mw
+            ok = False
+            w = 0
+            while w <= wmax:
+                if (not res.blocked(nxt, te, me)
+                        and not res.edge_blocked(cur, nxt, te - 1)):
+                    good = True
+                    for k in range(t + 1, te):
+                        if res.blocked(cur, k, me):
+                            good = False
+                            break
+                    if good and last and hold:
+                        for k in range(te, te + hold + 1):
+                            if res.blocked(nxt, k, me):
+                                good = False
+                                break
+                    if good:
+                        ok = True
+                        break
+                te += 1
+                w += 1
+            if not ok:
+                if last:
+                    self._legfail["终点被占"] = self._legfail.get("终点被占", 0) + 1
+                    return None
+                reroutes += 1
+                if reroutes > self.max_reroute:
+                    self._legfail["改道耗尽"] = self._legfail.get("改道耗尽", 0) + 1
+                    return None
+                avoid.add(nxt)
+                p2 = path_fn(cur, frozenset(avoid), head)
+                if p2 is None or len(p2) < 2:
+                    self._legfail["改道无路"] = self._legfail.get("改道无路", 0) + 1
+                    return None
+                path = p2
+                i = 1
+                continue
+            wait = te - (t + turn + 1)
+            nh = nd if kind != "omni" else head     # 全向车保持朝向平移
+            for k in range(t + 1, t + 1 + wait):
+                occ.append((k, cur, "wait", head))
+            for k in range(t + 1 + wait, te):
+                occ.append((k, cur, "turn", head))
+            occ.append((te, nxt, "move", nh))
+            t, cur, head = te, nxt, nh
+            i += 1
+        return occ, t, head
+
+    def commit(self, car: Car, occ: list, prev=None):
+        self.res.add([(t, c) for t, c, _, _ in occ], prev)
+        for t, c, a, h in occ:
+            car.occupy(t, t, c, a, h)
+            if a == "move":
+                car.dist += 1
+            if a != "wait":
+                car.work += 1
+                car.soc -= 1
+
+    def _path_turn(self, path, head: int, kind: str) -> int:
+        tot, h = 0, head
+        for i in range(1, len(path)):
+            nd = DIR_OF[(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])]
+            if kind != "omni":
+                tot += rot_seconds(h, nd, "diff", self.rt)
+            h = nd
+        return tot
+
+    # -------------------------------------------------------------------- 派单
+    def _candidates(self, task, limit: int | None = None,
+                    on_time_only: bool = False) -> list:
+        """候选车按「能否按时」排序；on_time_only 时直接剔除注定超时的车。"""
+        U, D = task.pick, task.drop
+        fU, fD = self.fU[U], self.fD[D]
+        d = fU[self._pos[:, 0], self._pos[:, 1]]
+        loaded = int(fD[U[0], U[1]])
+        ds = int(self.rt["放笼耗时(秒)"])
+        out = []
+        for car in self.cars:
+            dd = int(d[car.i])
+            if dd >= INF:
+                continue
+            ps = int(self.rt["取笼耗时(秒)"][
+                "全向" if car.kind == "omni" else "差速"])
+            turn = 0 if car.kind == "omni" else 4
+            arr = max(car.t + dd + turn, task.arrive)
+            fin = arr + ps + loaded + ds
+            late = fin > task.deadline
+            if late and on_time_only:
+                continue
+            out.append((late, fin, dd, car))
+        out.sort(key=lambda z: (z[0], z[1], z[2]))
+        return [z[3] for z in out[:limit or self.cand]]
+
+    def serve(self, car: Car, task) -> bool:
+        rt = self.rt
+        kind = car.kind
+        ps = int(rt["取笼耗时(秒)"]["全向" if kind == "omni" else "差速"])
+        ds = int(rt["放笼耗时(秒)"])
+        U, D = task.pick, task.drop
+        park = frozenset(self.parking)
+        other = park - {car.home}
+        home = car.home
+        start, shead = car.pos, car.head
+
+        # 1) 停车格 → U → 取笼（先小窗口寻路，失败再退到全域距离场）
+        def fn1(cur, av, hd):
+            if abs(cur[0] - U[0]) + abs(cur[1] - U[1]) <= 14:
+                for R in (10, 20):
+                    p = self.g.local_path(cur, U, R, other | av, hd)
+                    if p is not None:
+                        return p
+            f = self._field_for(self.fU, U, frozenset(), av, cur)
+            return self.g.path(cur, U, f, hd)
+
+        path = fn1(start, frozenset(), shead)
+        if path is None:
+            return self._fail("停车格到取笼点无路")
+        d = len(path) - 1
+        t_dep = int(task.arrive) - d - self._path_turn(path, shead, kind)
+        if t_dep < car.t:
+            t_dep = car.t
+        r = None
+        for _ in range(6):
+            r = self.plan_leg(start, shead, kind, car.i, U, fn1, t_dep,
+                              hold=ps, max_wait=60)
+            if r is None:
+                return self._fail("空驶段规划失败")
+            if r[1] >= task.arrive:
+                break
+            t_dep += int(task.arrive) - r[1]
+        else:
+            return self._fail("到达约束无法满足")
+        occ1, t_arr, head1 = r
+        loaded = int(self.fD[D][U[0], U[1]])
+        if not self.allow_late and t_arr + ps + loaded + ds > task.deadline:
+            return self._fail("超时")
+        pick_occ = [(t, U, "pick", head1)
+                    for t in range(t_arr + 1, t_arr + ps + 1)]
+
+        # 2) U → D → 放笼（载货距离场绕开停车带）
+        def fn2(cur, av, hd):
+            f = self._field_for(self.fD, D, self._park, av, cur)
+            p = self.g.path(cur, D, f, hd)
+            if p is None and av:
+                p = self.g.path(cur, D, self.g.field(D, self._park | av), hd)
+            if p is None:
+                p = self.g.path(cur, D, self.g.field(D), hd)
+            return p
+
+        r = self.plan_leg(U, head1, kind, car.i, D, fn2, t_arr + ps,
+                          hold=ds, max_wait=90)
+        if r is None:
+            return self._fail("载货段规划失败")
+        occ2, t_darr, head2 = r
+        drop_occ = [(t, D, "drop", head2)
+                    for t in range(t_darr + 1, t_darr + ds + 1)]
+        finish = t_darr + ds
+        if finish > self.horizon:
+            return self._fail("超出仿真时长")
+        if not self.allow_late and finish > task.deadline:
+            return self._fail("超时")
+
+        # 3) D → 停车格（回程：避开其他车停车格与全部取笼点，避免与出货车流对冲）
+        base = (park - {home}) | self.Ucells
+
+        def fn3(cur, av, hd):
+            f = self._field_for(self.fP, home, base, av, cur)
+            p = self.g.path(cur, home, f, hd)
+            if p is None and av:
+                p = self.g.path(cur, home, self.g.field(home, base | av), hd)
+            return p
+
+        r = self.plan_leg(D, head2, kind, car.i, home, fn3, finish, max_wait=180)
+        if r is None:
+            return self._fail("回程段规划失败")
+        occ3, t_home, head3 = r
+
+        # 全部规划成功才提交（等待段一并提交，保证段间移动边也登记）
+        all_occ = []
+        if t_dep > car.t:
+            all_occ += [(t, start, "wait", shead)
+                        for t in range(car.t + 1, t_dep + 1)]
+        all_occ += occ1 + pick_occ + occ2 + drop_occ + occ3
+        self.commit(car, all_occ, prev=(car.t, start))
+        car.pos, car.t, car.head = home, t_home, head3
+        self.res.set_park(home, car.i, t_home)
+        self._pos[car.i, 0] = home[0]
+        self._pos[car.i, 1] = home[1]
+        car.jobs += 1
+        self.plan_rows.append(dict(
+            agv=car.agv, tid=task.tid, start=t_dep,
+            pick=t_arr, finish=finish, home_t=t_home))
+        return True
+
+    def dispatch(self):
+        """按到达时刻推进，同一时刻内「最晚必须开始取笼」越紧的越先排。
+        前三轮只接受按时方案，最后一轮才允许超时兜底，保证不丢单。"""
+        done = 0
+        pending = sorted(self.tasks,
+                         key=lambda t: (t.arrive, self._must[t.tid]))
+        for rnd in range(4):
+            self.allow_late = (rnd == 3)
+            left = []
+            for k, task in enumerate(pending):
+                t0 = time.perf_counter()
+                pool = self._candidates(task, len(self.cars), not self.allow_late)
+                hit = False
+                for lim in (self.cand, self.cand * 3, len(self.cars)):
+                    for car in pool[:lim]:
+                        if self.serve(car, task):
+                            hit = True
+                            break
+                    if hit:
+                        break
+                self.step_ms.append((time.perf_counter() - t0) * 1000)
+                if hit:
+                    done += 1
+                else:
+                    left.append(task)
+                if rnd == 0 and (k + 1) % 500 == 0:
+                    self.log(f"  排程 {k + 1}/{len(pending)}，已完成 {done}")
+            if not left:
+                pending = []
+                break
+            self.log(f"  第 {rnd + 1} 轮遗留 {len(left)} 单，重排")
+            pending = sorted(left, key=lambda t: self._must[t.tid])
+        self.allow_late = False
+        self.unserved = pending
+        return done
