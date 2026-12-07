@@ -52,7 +52,7 @@ REF = {
 
 COLS = [
     "label", "case", "agv", "git", "planner_params", "solve_s", "bfs",
-    "bfs_s", "step_mean_ms", "step_max_ms", "window", "backlog_begin",
+    "bfs_s", "astar", "astar_s", "step_mean_ms", "step_max_ms", "window", "backlog_begin",
     "backlog_end", "backlog_final", "served", "tasks", "late",
     "max_single_cage", "last_finish", "distance", "cell_conflicts",
     "edge_conflicts", "errors", "pass_ref", "fail_reasons", "log",
@@ -116,12 +116,16 @@ def main():
     ap.add_argument("--label", required=True)
     ap.add_argument("--cases", default="all",
                     help="all 或逗号分隔，如 M10_3000,M10_4500")
+    ap.add_argument("--set", action="append", default=[],
+                    metavar="KEY=VALUE", help="传给 run_real 的规划参数")
     args = ap.parse_args()
     os.makedirs(RUNS, exist_ok=True)
 
     selected = CASES if args.cases == "all" else [
         c for c in CASES if c[0] in args.cases.split(",")]
     params = planner_params()
+    if args.set:
+        params += ";" + ";".join(args.set)
     rev = git_rev()
     print(f"实验 {args.label}  git={rev}  {params}")
     print(f"Python {platform.python_version()} / {platform.processor()}")
@@ -131,6 +135,8 @@ def main():
         log = os.path.join(RUNS, f"{args.label}_{name}.log")
         cmd = [sys.executable, "-u", "run_real.py", "--map", mp,
                "--case", case, "--agv", str(agv), "--json", js]
+        for item in args.set:
+            cmd += ["--set", item]
         t0 = time.perf_counter()
         with open(log, "w", encoding="utf-8") as lf:
             p = subprocess.run(cmd, cwd=CODE, stdout=lf,
@@ -152,6 +158,7 @@ def main():
             planner_params=params,
             solve_s=round(d["solve_s"], 3), bfs=d.get("bfs", 0),
             bfs_s=round(d.get("bfs_s", 0), 3),
+            astar=d.get("astar", 0), astar_s=round(d.get("astar_s", 0), 3),
             step_mean_ms=round(d.get("step_mean_ms", 0), 2),
             step_max_ms=round(d.get("step_max_ms", 0), 1),
             window=d["window"], backlog_begin=d["backlog_begin"],

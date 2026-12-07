@@ -10,6 +10,8 @@
 """
 from __future__ import annotations
 
+import heapq
+
 import numpy as np
 
 Coord = tuple[int, int]
@@ -41,8 +43,14 @@ class Grid:
         self._fields: dict = {}
         self.bfs_count = 0
         self.bfs_time = 0.0
+        self.astar_count = 0
+        self.astar_time = 0.0
+        self.local_cache = {}
+        self.local_cache_hits = 0
+        self.local_cache_miss = 0
 
-    def field(self, goal: Coord, avoid=frozenset(), box=None, src=None):
+    def field(self, goal: Coord, avoid=frozenset(), box=None, src=None,
+              python_small: bool = False):
         """到 goal 的最短步数场；avoid 中的格视为不可通行。
 
         box=(x0, y0, x1, y1) 时只在盒内做 BFS（盒外为 INF），用于改道这类
@@ -58,6 +66,8 @@ class Grid:
             if not avoid:
                 self._fields[key] = f
             return f
+        if python_small and (box[2] - box[0]) * (box[3] - box[1]) <= 2500:
+            return self._bfs_python(goal, avoid, box, src)
         return self._bfs(goal, avoid, box, src)
 
     def _bfs(self, goal: Coord, avoid, box=None, src=None) -> np.ndarray:
@@ -106,6 +116,120 @@ class Grid:
         self.bfs_time += time.perf_counter() - t0
         return d
 
+    def _bfs_python(self, goal: Coord, avoid, box, src=None):
+        """小窗口队列 BFS，返回与 _bfs 相同的全图 int32 距离场。
+
+        局部改道窗口通常只有几十到几百个可达格；Python deque 只访问可达格，
+        省去 NumPy 每轮 zeros_like、布尔运算和全窗口 any 的固定开销。
+        """
+        import time
+        from collections import deque
+        t0 = time.perf_counter()
+        x0, y0, x1, y1 = box
+        walk = self.free
+        gx, gy = goal
+        avoid_set = set(avoid)
+        INF_LOCAL = INF
+        dist = {}
+        dist[goal] = 0
+        q = deque([goal])
+        found_src = False
+
+        def passable(x, y, is_src=False):
+            if not (x0 <= x < x1 and y0 <= y < y1):
+                return False
+            if not walk[x, y] and (x, y) != goal:
+                return False
+            if (x, y) in avoid_set and not is_src and (x, y) != goal:
+                return False
+            return True
+
+        while q:
+            x, y = q.popleft()
+            nd = dist[(x, y)] + 1
+            for dx, dy in DIRS:
+                nx_, ny_ = x + dx, y + dy
+                node = (nx_, ny_)
+                if node in dist or not passable(nx_, ny_):
+                    continue
+                dist[node] = nd
+                if src is not None and node == src:
+                    found_src = True
+                    q.clear()
+                    break
+                q.append(node)
+            if found_src:
+                break
+        d = np.full((self.nx, self.ny), INF_LOCAL, dtype=np.int32)
+        for (x, y), v in dist.items():
+            d[x, y] = v
+        self.bfs_count += 1
+        self.bfs_time += time.perf_counter() - t0
+        return d
+
+    def astar_path(self, start: Coord, goal: Coord, avoid=frozenset(),
+                   box=None, head: int = 0):
+        """目标导向 A*，用于改道；返回最短格数路径或 None。
+
+        与 BFS 使用相同的障碍、avoid 和局部窗口规则，启发函数为曼哈顿距离。
+        start 即使位于 avoid 中也允许作为起点（改道拼接后可能出现这种情况）。
+        """
+        import time
+        t0 = time.perf_counter()
+        x0, y0, x1, y1 = box if box is not None else (
+            0, 0, self.nx, self.ny)
+        if not (x0 <= goal[0] < x1 and y0 <= goal[1] < y1):
+            return None
+        blocked = set(avoid)
+        gx, gy = goal
+
+        def passable(x, y, is_start=False):
+            if not (x0 <= x < x1 and y0 <= y < y1):
+                return False
+            if not self.free[x, y] and (x, y) != goal:
+                return False
+            if (x, y) in blocked and not is_start and (x, y) != goal:
+                return False
+            return True
+
+        if not passable(start[0], start[1], True):
+            return None
+        if start == goal:
+            return [start]
+        # 优先扩展 f 相同的节点中 h 更小者，减少堆内往返。
+        heap = [(abs(start[0] - gx) + abs(start[1] - gy), 0,
+                 start[0], start[1])]
+        dist = {start: 0}
+        parent = {start: None}
+        self.astar_count += 1
+        while heap:
+            f, g, x, y = heapq.heappop(heap)
+            if g != dist.get((x, y)):
+                continue
+            if (x, y) == goal:
+                path = []
+                cur = (x, y)
+                while cur is not None:
+                    path.append(cur)
+                    cur = parent[cur]
+                path.reverse()
+                self.astar_time += time.perf_counter() - t0
+                return path
+            ng = g + 1
+            for dx, dy in DIRS:
+                nx_, ny_ = x + dx, y + dy
+                if not passable(nx_, ny_):
+                    continue
+                node = (nx_, ny_)
+                if ng >= dist.get(node, INF):
+                    continue
+                dist[node] = ng
+                parent[node] = (x, y)
+                h = abs(nx_ - gx) + abs(ny_ - gy)
+                heapq.heappush(heap, (ng + h, ng, nx_, ny_))
+        self.astar_time += time.perf_counter() - t0
+        return None
+
     def field_window(self, goal: Coord, radius: int = 6) -> np.ndarray:
         """只在 goal 周围的小窗口内做 BFS，用于「最后几步」这类局部寻路。"""
         x0 = max(0, goal[0] - radius)
@@ -136,13 +260,26 @@ class Grid:
         return d
 
     def local_path(self, start: Coord, goal: Coord, radius: int = 6,
-                   avoid=frozenset(), head: int = 0):
+                   avoid=frozenset(), head: int = 0, use_cache: bool = False,
+                   python_small: bool = False):
         """在 start/goal 包围盒外扩 radius 的小窗口内寻路，避开 avoid 中的格。"""
         box = (max(0, min(start[0], goal[0]) - radius),
                max(0, min(start[1], goal[1]) - radius),
                min(self.nx, max(start[0], goal[0]) + radius + 1),
                min(self.ny, max(start[1], goal[1]) + radius + 1))
-        d = self._bfs(goal, avoid, box, src=start)
+        key = None
+        if use_cache:
+            key = (box, goal, frozenset(avoid))
+            cached = self.local_cache.get(key)
+            if cached is not None:
+                self.local_cache_hits += 1
+                # 缓存的是 goal 距离场；起点不同仍可 O(路径长度) 下降。
+                return self.path(start, goal, cached, head)
+            self.local_cache_miss += 1
+        d = self.field(goal, avoid, box, None if use_cache else start,
+                       python_small=python_small)
+        if key is not None and d[start[0], start[1]] < INF:
+            self.local_cache[key] = d
         return self.path(start, goal, d, head)
 
     def path(self, start: Coord, goal: Coord, field: np.ndarray, head: int = 0):
@@ -170,19 +307,53 @@ class Grid:
 
 
 class Reservation:
-    """时空预约表：有限时段的格占用 + 无限期的停车占位 + 已登记的移动边。"""
+    """时空预约表：有限时段的格占用 + 无限期的停车占位 + 已登记的移动边。
 
-    def __init__(self):
-        self.occ: dict = {}        # cell -> set(时刻)
+    每个被占用的格子使用长度 horizon+1 的 bytearray；查询是一次字节索引，
+    连续等待/取放可以按区间批量登记，比 dict[cell] -> set(时刻) 更适合
+    每秒数百万次的冲突查询。
+    """
+
+    def __init__(self, horizon: int = 4800):
+        self.horizon = horizon
+        self.occ: dict = {}        # cell -> bytearray，下标为时刻
         self.park: dict = {}       # cell -> (车号, 起始时刻)，占 [起始, ∞)
         self.edges: set = set()    # (from, to, 出发时刻)
 
+    def _row(self, cell: Coord):
+        row = self.occ.get(cell)
+        if row is None:
+            row = bytearray(self.horizon + 1)
+            self.occ[cell] = row
+        return row
+
     def blocked(self, cell: Coord, t: int, me: int) -> bool:
-        s = self.occ.get(cell)
-        if s is not None and t in s:
+        row = self.occ.get(cell)
+        if row is not None and 0 <= t <= self.horizon and row[t]:
             return True
         p = self.park.get(cell)
         return p is not None and t >= p[1] and p[0] != me
+
+    def next_free(self, cell: Coord, t: int, me: int, horizon: int = 4800) -> int:
+        """返回 >=t 的第一个目标格未被占用时刻；用于跳过连续等待。
+
+        只处理格点占用，不处理对向边和当前格占用；调用方仍需检查这两项。
+        若被其他车辆无限期停车占位，返回 horizon+1。
+        """
+        p = self.park.get(cell)
+        if p is not None and p[0] != me and t >= p[1]:
+            return horizon + 1
+        row = self.occ.get(cell)
+        if row is None:
+            return t
+        if t < 0:
+            t = 0
+        if t > horizon:
+            return horizon + 1
+        if not row[t]:
+            return t
+        free = row.find(b"\x00", t, horizon + 1)
+        return free if free >= 0 else horizon + 1
 
     def edge_blocked(self, a: Coord, b: Coord, t: int) -> bool:
         """a->b 出发于 t 时刻；若已有车 b->a 出发于 t 则对向冲突。"""
@@ -190,12 +361,26 @@ class Reservation:
 
     def add(self, occ: list, prev=None):
         """登记一段逐秒占用；prev=(时刻, 格) 用于补上与上一段之间的移动边。"""
-        for t, c in occ:
-            s = self.occ.get(c)
-            if s is None:
-                self.occ[c] = {t}
+        i = 0
+        n = len(occ)
+        while i < n:
+            t, c = occ[i][0], occ[i][1]
+            j = i + 1
+            # 同一格且时刻连续的段批量写入
+            while (j < n and occ[j][1] == c
+                   and occ[j][0] == occ[j - 1][0] + 1):
+                j += 1
+            row = self._row(c)
+            t1 = occ[j - 1][0]
+            if t < 0 or t1 > self.horizon:
+                # 正常规划不会越界；保留逐点写入以便暴露问题。
+                for k in range(i, j):
+                    tt = occ[k][0]
+                    if 0 <= tt <= self.horizon:
+                        row[tt] = 1
             else:
-                s.add(t)
+                row[t:t1 + 1] = b"\x01" * (t1 - t + 1)
+            i = j
         if prev is not None and occ and occ[0][1] != prev[1]:
             self.edges.add((prev[1], occ[0][1], prev[0]))
         for i in range(len(occ) - 1):

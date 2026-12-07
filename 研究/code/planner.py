@@ -27,7 +27,9 @@ class Planner:
     def __init__(self, scene, grid: Grid, cars: list, tasks: list,
                  horizon: int = 4800, log=print,
                  max_wait: int = 20, max_wait_target: int = 200,
-                 max_reroute: int = 4, cand: int = 16):
+                 max_reroute: int = 4, cand: int = 16,
+                 use_astar: bool = False, local_cache: bool = False,
+                 python_small: bool = False):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -39,8 +41,11 @@ class Planner:
         self.max_wait_target = max_wait_target
         self.max_reroute = max_reroute
         self.cand = cand
+        self.use_astar = use_astar
+        self.local_cache = local_cache
+        self.python_small = python_small
 
-        self.res = Reservation()
+        self.res = Reservation(horizon=horizon)
         self.fU: dict = {}
         self.fD: dict = {}
         self.fP: dict = {}
@@ -54,6 +59,7 @@ class Planner:
         self.step_ms: list = []
         self.unserved: list = []
         self.fail_reasons: dict = {}
+        self.stage_stats: dict = {}
         self.allow_late = False
         self._park: frozenset = frozenset()
         self.tail_cars: dict = {}
@@ -64,6 +70,9 @@ class Planner:
     def _fail(self, why: str):
         self.fail_reasons[why] = self.fail_reasons.get(why, 0) + 1
         return False
+
+    def _stage(self, name: str):
+        self.stage_stats[name] = self.stage_stats.get(name, 0) + 1
 
     # ------------------------------------------------------------------ 预处理
     def prepare(self):
@@ -227,17 +236,25 @@ class Planner:
     def _free_window(self, cell: Coord, t_from: int, dur: int, me: int) -> int:
         """返回最小的 t >= t_from，使 cell 在 [t, t+dur] 内对本车可用。"""
         t = t_from
-        # 只在仿真时长内找空档。超出后必须停下：退役车会 set_park 到放笼点，
-        # 该格从 horizon 起永久占用，若不设上限就会一直往后扫成死循环。
+        # 停车格是无限期占位，先单独处理（与 Reservation.blocked 语义一致）。
+        p = self.res.park.get(cell)
+        if p is not None and p[0] != me and t >= p[1]:
+            return self.horizon + 1
         while t <= self.horizon:
-            bad = -1
-            for k in range(t, t + dur + 1):
-                if self.res.blocked(cell, k, me):
-                    bad = k
-                    break
-            if bad < 0:
-                return t
-            t = bad + 1
+            row = self.res.occ.get(cell)
+            if row is not None:
+                # 找 [t, t+dur] 内第一个已占用时刻；bytes.find 由 C 实现。
+                end = min(self.horizon, t + dur)
+                bad = row.find(b"\x01", t, end + 1)
+                if bad < 0:
+                    if t + dur <= self.horizon:
+                        return t
+                    return self.horizon + 1
+                t = bad + 1
+            else:
+                if t + dur <= self.horizon:
+                    return t
+                return self.horizon + 1
         return self.horizon + 1
 
     # ---------------------------------------------------------------- 初始归位
@@ -328,8 +345,18 @@ class Planner:
             ok = False
             w = 0
             while w <= wmax:
-                if (not res.blocked(nxt, te, me)
-                        and not res.edge_blocked(cur, nxt, te - 1)):
+                if res.blocked(nxt, te, me):
+                    # 跳过目标格被连续占用的若干秒；等待时长与逐秒重试等价。
+                    nf = res.next_free(nxt, te + 1, me, self.horizon)
+                    if nf > self.horizon:
+                        te += 1
+                        w += 1
+                    else:
+                        step = max(1, nf - te)
+                        te += step
+                        w += step
+                    continue
+                if not res.edge_blocked(cur, nxt, te - 1):
                     good = True
                     for k in range(t + 1, te):
                         if res.blocked(cur, k, me):
@@ -358,13 +385,20 @@ class Planner:
                 j = min(i + 6, len(path) - 1)
                 if j > i:
                     det = self.g.local_path(cur, path[j], 6,
-                                             avoid | {nxt}, head)
+                                             avoid | {nxt}, head,
+                                             use_cache=self.local_cache,
+                                             python_small=self.python_small)
                     if det is not None and len(det) > 1:
                         path = [cur] + det[1:] + path[j + 1:]
                         i = 1
                         continue
                 avoid.add(nxt)
-                p2 = path_fn(cur, frozenset(avoid), head)
+                if self.use_astar:
+                    p2 = self.g.astar_path(
+                        cur, target, avoid,
+                        self._box(cur, target, 20), head)
+                else:
+                    p2 = path_fn(cur, frozenset(avoid), head)
                 if p2 is None or len(p2) < 2:
                     self._legfail["改道无路"] = self._legfail.get("改道无路", 0) + 1
                     return None
@@ -488,7 +522,9 @@ class Planner:
         def fn1(cur, av, hd):
             if abs(cur[0] - U[0]) + abs(cur[1] - U[1]) <= 14:
                 for R in (10, 20):
-                    p = self.g.local_path(cur, U, R, other | av, hd)
+                    p = self.g.local_path(cur, U, R, other | av, hd,
+                                          use_cache=self.local_cache,
+                                          python_small=self.python_small)
                     if p is not None:
                         return p
             p = self.g.path(cur, U, self._field_for(self.fU, U, frozenset(), av, cur), hd)
@@ -620,12 +656,11 @@ class Planner:
                 tu = self._u_free(task)
                 pool = self._candidates(task, len(self.cars), not self.allow_late, tu)
                 hit = False
-                for lim in (self.cand, self.cand * 3, len(self.cars)):
-                    for car in pool[:lim]:
-                        if self.serve(car, task, tu):
-                            hit = True
-                            break
-                    if hit:
+                # 每台车在同一单里只试一次。serve 失败不会提交预约，
+                # 因此重复遍历前一档候选只会做完全相同的无效规划。
+                for car in pool:
+                    if self.serve(car, task, tu):
+                        hit = True
                         break
                 self.step_ms.append((time.perf_counter() - t0) * 1000)
                 if hit:

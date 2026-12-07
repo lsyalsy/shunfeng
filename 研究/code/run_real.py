@@ -29,6 +29,30 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "output")
 
 
+def planner_overrides(items):
+    """把 --set key=value 按 Planner 构造参数类型转换。"""
+    if not items:
+        return {}
+    import inspect
+    from planner import Planner
+    sig = inspect.signature(Planner.__init__).parameters
+    out = {}
+    for item in items:
+        key, _, raw = item.partition("=")
+        if key not in sig:
+            raise SystemExit(f"未知 Planner 参数: {key}")
+        default = sig[key].default
+        if isinstance(default, bool):
+            out[key] = raw.lower() in ("1", "true", "yes", "on")
+        elif isinstance(default, int):
+            out[key] = int(raw)
+        elif isinstance(default, float):
+            out[key] = float(raw)
+        else:
+            out[key] = raw
+    return out
+
+
 def write_plan(path, scene_name, case, rows):
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
@@ -61,6 +85,8 @@ def main():
     ap.add_argument("--tag", default="")
     ap.add_argument("--json", default=None, help="把指标写成 JSON")
     ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--set", action="append", default=[],
+                    metavar="KEY=VALUE", help="覆盖 Planner 参数，可重复")
     args = ap.parse_args()
 
     base = args.base or find_base(HERE, args.map, args.case)
@@ -84,7 +110,7 @@ def main():
     cars = [Car(i, sc.agv_id[i], sc.kinds[i], sc.headings[i],
                 sc.starts[i], int(round(4.0 * 3600 * sc.soc0[i])))
             for i in range(len(sc.starts))]
-    pl = Planner(sc, grid, cars, tasks, horizon=SIM_END)
+    pl = Planner(sc, grid, cars, tasks, horizon=SIM_END, **planner_overrides(args.set))
     pl.prepare()
     done = pl.dispatch()
     solve_s = time.perf_counter() - t_all
@@ -166,6 +192,9 @@ def main():
                 map=sc.name, case=args.case, agv=len(cars),
                 omni=n_omni, diff=n_diff, solve_s=solve_s,
                 bfs=grid.bfs_count, bfs_s=grid.bfs_time,
+                astar=grid.astar_count, astar_s=grid.astar_time,
+                local_cache_hits=grid.local_cache_hits,
+                local_cache_miss=grid.local_cache_miss,
                 max_single_cage=single,
                 step_mean_ms=sum(steps) / max(len(steps), 1),
                 step_max_ms=max(steps or [0]),
