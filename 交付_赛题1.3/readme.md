@@ -20,8 +20,8 @@ cd /d "解压后的目录\code"
 
 ```powershell
 python selftest.py                                     # 自检，正常输出"自检通过"
-python run_real.py --case 3000 --agv 200 --limit 500   # 小样本测试，约 15 秒
-python run_real.py --case 3000 --agv 200               # 完整算例，约 2 分钟
+python run_real.py --case 3000 --agv 300 --limit 500   # 小样本测试，约 15 秒
+python run_real.py --case 3000 --agv 300               # 完整算例，约 1.5 分钟
 ```
 
 Windows 下也可以直接双击 `一键运行.bat`。
@@ -84,9 +84,9 @@ python run_real.py --base "D:\官方材料\赛题1.3配套材料" --map M05 --ca
 
 | 文件 | 内容 |
 |---|---|
-| `plan_M10_3000_200agv.csv` | 调度计划（官方见证计划 6 列格式） |
-| `paths_M10_3000_200agv.csv` | 路径方案（逐秒占用的分段紧凑格式） |
-| `metrics_M10_3000_200agv.json` | 算例指标与校验结果 |
+| `plan_M10_3000_300agv.csv` | 调度计划（官方见证计划 6 列格式） |
+| `paths_M10_3000_300agv.csv` | 路径方案（逐秒占用的分段紧凑格式） |
+| `metrics_M10_3000_300agv.json` | 算例指标与校验结果 |
 | `fig_gantt_*.png` | 甘特图（需 `--viz 20`） |
 | `fig_time_space_*.png` | 时空路径图（需 `--viz 20`） |
 | `viewer_*.html` | 动态回放页面（需 `--viz 20`） |
