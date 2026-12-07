@@ -10,8 +10,8 @@ import os
 CODE = r"d:\ExperimentTRAE\顺丰杯\研究\code"
 OUT = os.path.join(CODE, "output")
 
-CASES = ["M10_3000_300agv", "M10_4500_400agv", "M10_6000_400agv",
-         "M05_4500_400agv", "M20_4500_400agv"]
+CASES = ["M10_3000_200agv", "M10_4500_300agv", "M10_6000_400agv",
+         "M05_4500_300agv", "M20_4500_300agv"]
 
 rows = []
 costs = []
@@ -33,13 +33,13 @@ for tag in CASES:
         d["served"],
         d["on_time"],
         f"{d['on_time_rate']:.2%}",
-        d.get("max_single_cage", ""),
+        f"{d.get('max_single_cage', 0):.0f}",
         d["last_finish"],
         d["distance"],
         f"{d['utilization']:.1%}",
         f"{d['solve_s']:.1f}",
-        d.get("step_mean_ms", ""),
-        d.get("step_max_ms", ""),
+        f"{d.get('step_mean_ms', 0):.0f}",
+        f"{d.get('step_max_ms', 0):.0f}",
     ])
     costs.append([
         f"{d['map']}_{d['case']}",

@@ -20,8 +20,8 @@ cd /d "解压后的目录\code"
 
 ```powershell
 python selftest.py                                     # 自检：12x8 小图全流程
-python run_real.py --case 3000 --agv 300 --limit 500   # 小样本，约 15 秒
-python run_real.py --case 3000 --agv 300               # 完整算例，约 1.5 分钟
+python run_real.py --case 3000 --agv 200 --limit 500   # 小样本，约 15 秒
+python run_real.py --case 3000 --agv 200               # 完整算例，约 30 秒
 ```
 
 Windows 下也可以直接双击 `一键运行.bat`。
@@ -102,6 +102,7 @@ python run_real.py --base "D:\官方材料\赛题1.3配套材料" --map M05 --ca
 |---|---|
 | `结果摘要.csv` | 五个算例的计量窗完成数、积压、按时率、里程、求解耗时等 |
 | `成本对比.csv` | 五个算例的作业耗电、电费、折旧与总成本 |
+| `车数扫描.csv` | 五个算例在 100/200/300/400/500 台下的指标，用于确定最小可行车数 |
 
 ## 六、统计口径
 
