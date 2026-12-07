@@ -200,7 +200,9 @@ def main():
                 step_max_ms=max(steps or [0]),
                 depreciation=dep, electricity=e_cost, total_cost=e_cost + dep,
                 utilization=util, plan_csv=plan_csv, path_csv=path_csv,
-                fail_reasons=pl.fail_reasons))
+                fail_reasons=pl.fail_reasons,
+                stage_stats=pl.stage_stats,
+                stage_time={k: round(v, 3) for k, v in pl.stage_time.items()}))
             with open(args.json, "w", encoding="utf-8") as f:
                 json.dump(out, f, ensure_ascii=False, indent=1)
         print("—— 独立逐秒校验结果（只读导出文件）——")

@@ -29,7 +29,9 @@ class Planner:
                  max_wait: int = 20, max_wait_target: int = 200,
                  max_reroute: int = 4, cand: int = 16,
                  use_astar: bool = False, local_cache: bool = False,
-                 python_small: bool = False):
+                 python_small: bool = False, return_mode: str = "home",
+                 return_avoid_u: bool = True, field_cache: bool = False,
+                 avoid_keep: int = 0, path_cache: bool = False):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -44,6 +46,15 @@ class Planner:
         self.use_astar = use_astar
         self.local_cache = local_cache
         self.python_small = python_small
+        self.return_mode = return_mode
+        self.return_avoid_u = return_avoid_u
+        self.field_cache = field_cache
+        self.avoid_keep = avoid_keep
+        self.path_cache = path_cache
+        self._static_paths: dict = {}
+        self.path_cache_hits = 0
+        self._reroute_fields: dict = {}
+        self.field_cache_hits = 0
 
         self.res = Reservation(horizon=horizon)
         self.fU: dict = {}
@@ -60,6 +71,7 @@ class Planner:
         self.unserved: list = []
         self.fail_reasons: dict = {}
         self.stage_stats: dict = {}
+        self.stage_time: dict = {}
         self.allow_late = False
         self._park: frozenset = frozenset()
         self.tail_cars: dict = {}
@@ -71,8 +83,9 @@ class Planner:
         self.fail_reasons[why] = self.fail_reasons.get(why, 0) + 1
         return False
 
-    def _stage(self, name: str):
+    def _stage(self, name: str, seconds: float = 0.0):
         self.stage_stats[name] = self.stage_stats.get(name, 0) + 1
+        self.stage_time[name] = self.stage_time.get(name, 0.0) + seconds
 
     # ------------------------------------------------------------------ 预处理
     def prepare(self):
@@ -231,6 +244,17 @@ class Planner:
                 f = self.g.field(goal, base_avoid)
                 cache[goal] = f
             return f
+        if self.field_cache:
+            key = (goal, base_avoid, frozenset(extra))
+            f = self._reroute_fields.get(key)
+            if f is not None:
+                self.field_cache_hits += 1
+                return f
+            f = self.g.field(goal, base_avoid | extra)
+            if len(self._reroute_fields) >= 4000:
+                self._reroute_fields.clear()
+            self._reroute_fields[key] = f
+            return f
         return self.g.field(goal, base_avoid | extra, self._box(cur, goal, m), cur)
 
     def _free_window(self, cell: Coord, t_from: int, dur: int, me: int) -> int:
@@ -331,9 +355,17 @@ class Planner:
         avoid: set = set()
         reroutes = 0
         mw = self.max_wait if max_wait is None else max_wait
-        path = path_fn(start, frozenset(), head)
-        if path is None:
-            return None
+        cache_key = (start, target, head, kind) if self.path_cache else None
+        path = self._static_paths.get(cache_key) if cache_key else None
+        if path is not None:
+            self.path_cache_hits += 1
+            path = list(path)
+        else:
+            path = path_fn(start, frozenset(), head)
+            if path is None:
+                return None
+            if cache_key is not None and len(self._static_paths) < 200000:
+                self._static_paths[cache_key] = tuple(path)
         i = 1
         while i < len(path):
             nxt = path[i]
@@ -393,6 +425,9 @@ class Planner:
                         i = 1
                         continue
                 avoid.add(nxt)
+                if self.avoid_keep > 0 and len(avoid) > self.avoid_keep:
+                    # 只保留最近几个阻塞格：它们只是某一时刻被占，并非永久障碍。
+                    avoid = set(list(avoid)[-self.avoid_keep:])
                 if self.use_astar:
                     p2 = self.g.astar_path(
                         cur, target, avoid,
@@ -517,7 +552,10 @@ class Planner:
         other = park - {car.home}
         home = car.home
         start, shead = car.pos, car.head
-
+        # 若上一单没有回程，车停在放笼点 D，那里有一个临时 park 占位；
+        # 本单出发时释放它，后续 occ 会登记离开前的等待段。
+        if self.return_mode == "none" and start != home:
+            self.res.clear_park(start, car.i)
         # 1) 停车格 → U → 取笼（先小窗口寻路，失败再退到全域距离场）
         def fn1(cur, av, hd):
             if abs(cur[0] - U[0]) + abs(cur[1] - U[1]) <= 14:
@@ -542,16 +580,20 @@ class Planner:
         if t_dep < car.t:
             t_dep = car.t
         r = None
+        _ts = time.perf_counter()
         for _ in range(6):
             r = self.plan_leg(start, shead, kind, car.i, U, fn1, t_dep,
                               hold=ps, max_wait=60)
             if r is None:
+                self._stage("empty_fail", time.perf_counter() - _ts)
                 return self._fail("空驶段规划失败")
             if r[1] >= t_tgt:
                 break
             t_dep += t_tgt - r[1]
         else:
+            self._stage("arrival_fail", time.perf_counter() - _ts)
             return self._fail("到达约束无法满足")
+        self._stage("empty_ok", time.perf_counter() - _ts)
         occ1, t_arr, head1 = r
         loaded = int(self.fD[D][U[0], U[1]])
         if not self.allow_late and t_arr + ps + loaded + ds > task.deadline:
@@ -577,10 +619,13 @@ class Planner:
         t_d = self._free_window(D, t_arr + ps + loaded, ds, -1)
         if not self.allow_late and t_d + ds > task.deadline:
             return self._fail("放笼点被占")
+        _ts = time.perf_counter()
         r = self.plan_leg(U, head1, kind, car.i, D, fn2, t_arr + ps,
                           hold=ds, max_wait=90)
         if r is None:
+            self._stage("loaded_fail", time.perf_counter() - _ts)
             return self._fail("载货段规划失败")
+        self._stage("loaded_ok", time.perf_counter() - _ts)
         occ2, t_darr, head2 = r
         drop_occ = [(t, D, "drop", head2)
                     for t in range(t_darr + 1, t_darr + ds + 1)]
@@ -591,34 +636,51 @@ class Planner:
             return self._fail("超时")
 
         # 3) D → 停车格（回程：避开其他车停车格与全部取笼点，避免与出货车流对冲）
-        base = (park - {home}) | self.Ucells
+        if self.return_mode == "none":
+            # 实验：不规划回程，车停在 D，下一单直接从 D 空驶到 U。
+            # 只在预约表预先登记有限的 60 秒等待，避免其他车穿过；
+            # 车辆 segs 仍结束于 finish，下一单会从 finish 开始补写轨迹。
+            stay = min(60, self.horizon - finish)
+            for t in range(finish + 1, finish + stay + 1):
+                self.res.add([(t, D)])
+            occ3 = []
+            t_home, head3 = finish, head2
+            home = D
+            retired = False
+        else:
+            base = (park - {home})
+            if self.return_avoid_u:
+                base = base | self.Ucells
 
-        def fn3(cur, av, hd):
-            f = self._field_for(self.fP, home, base, av, cur)
-            p = self.g.path(cur, home, f, hd)
-            if p is None and av:
-                p = self.g.path(cur, home, self._field_for(
-                    self.fP, home, base, av, cur, m=45), hd)
-            if p is None:        # 车被围死：退回不避让的场
-                p = self.g.path(cur, home, self.g.field(home), hd)
-            return p
+            def fn3(cur, av, hd):
+                f = self._field_for(self.fP, home, base, av, cur)
+                p = self.g.path(cur, home, f, hd)
+                if p is None and av:
+                    p = self.g.path(cur, home, self._field_for(
+                        self.fP, home, base, av, cur, m=45), hd)
+                if p is None:        # 车被围死：退回不避让的场
+                    p = self.g.path(cur, home, self.g.field(home), hd)
+                return p
 
-        r = self.plan_leg(D, head2, kind, car.i, home, fn3, finish, max_wait=180)
-        if r is None:
-            return self._fail("回程段规划失败")
-        occ3, t_home, head3 = r
-        retired = False
-        if t_home > self.horizon:
-            # 回程来不及在仿真结束前走完：把回程截断到 horizon。
-            # 官方《回放练习.py》要求每台车的全部动作都在仿真时长内结束，
-            # 超出 4800 秒的轨迹会被判违规。
-            # 不能改成「原地待命到结束」——那样会用一段超长等待永久占死放笼点，
-            # 让别的车无法在此卡点完成（实测会丢单）。
-            occ3 = [x for x in occ3 if x[0] <= self.horizon]
-            last = occ3[-1] if occ3 else (finish, D, "wait", head2)
-            home, head3 = last[1], last[3]
-            t_home = self.horizon
-            retired = True
+            _ts = time.perf_counter()
+            r = self.plan_leg(D, head2, kind, car.i, home, fn3, finish, max_wait=180)
+            if r is None:
+                self._stage("return_fail", time.perf_counter() - _ts)
+                return self._fail("回程段规划失败")
+            self._stage("return_ok", time.perf_counter() - _ts)
+            occ3, t_home, head3 = r
+            retired = False
+            if t_home > self.horizon:
+                # 回程来不及在仿真结束前走完：把回程截断到 horizon。
+                # 官方《回放练习.py》要求每台车的全部动作都在仿真时长内结束，
+                # 超出 4800 秒的轨迹会被判违规。
+                # 不能改成「原地待命到结束」——那样会用一段超长等待永久占死放笼点，
+                # 让别的车无法在此卡点完成（实测会丢单）。
+                occ3 = [x for x in occ3 if x[0] <= self.horizon]
+                last = occ3[-1] if occ3 else (finish, D, "wait", head2)
+                home, head3 = last[1], last[3]
+                t_home = self.horizon
+                retired = True
 
         # 全部规划成功才提交（等待段一并提交，保证段间移动边也登记）
         all_occ = []
@@ -630,6 +692,9 @@ class Planner:
         car.pos, car.t, car.head = home, t_home, head3
         if retired:
             # 车停在回程途中，不再回停车格：释放原停车格，也不做无限期占位
+            self.res.clear_park(car.home, car.i)
+        elif self.return_mode == "none":
+            # 有限等待已写入 occ；释放原停车格，不做无限期占位。
             self.res.clear_park(car.home, car.i)
         else:
             self.res.set_park(home, car.i, t_home)
