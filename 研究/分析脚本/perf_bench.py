@@ -52,7 +52,8 @@ REF = {
 
 COLS = [
     "label", "case", "agv", "git", "planner_params", "solve_s", "bfs",
-    "bfs_s", "astar", "astar_s", "step_mean_ms", "step_max_ms", "window", "backlog_begin",
+    "bfs_s", "astar", "astar_s", "local_hit", "local_miss", "path_hit",
+    "step_mean_ms", "step_max_ms", "window", "backlog_begin",
     "backlog_end", "backlog_final", "served", "tasks", "late",
     "max_single_cage", "last_finish", "distance", "cell_conflicts",
     "edge_conflicts", "errors", "pass_ref", "fail_reasons", "log",
@@ -103,12 +104,19 @@ def judge(name, d):
 
 
 def append_row(row):
-    exists = os.path.exists(CSV_PATH)
-    with open(CSV_PATH, "a", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=COLS)
-        if not exists:
-            w.writeheader()
-        w.writerow(row)
+    """按 COLS 写行；历史 CSV 缺新列时先补列，避免表头与数据错位。"""
+    rows = []
+    if os.path.exists(CSV_PATH):
+        with open(CSV_PATH, encoding="utf-8-sig", newline="") as f:
+            old = csv.DictReader(f)
+            rows = list(old)
+    with open(CSV_PATH, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=COLS, extrasaction="ignore",
+                           lineterminator="\n")
+        w.writeheader()
+        for old_row in rows:
+            w.writerow({k: old_row.get(k, "") for k in COLS})
+        w.writerow({k: row.get(k, "") for k in COLS})
 
 
 def main():
@@ -159,6 +167,9 @@ def main():
             solve_s=round(d["solve_s"], 3), bfs=d.get("bfs", 0),
             bfs_s=round(d.get("bfs_s", 0), 3),
             astar=d.get("astar", 0), astar_s=round(d.get("astar_s", 0), 3),
+            local_hit=d.get("local_cache_hits", 0),
+            local_miss=d.get("local_cache_miss", 0),
+            path_hit=d.get("path_cache_hits", 0),
             step_mean_ms=round(d.get("step_mean_ms", 0), 2),
             step_max_ms=round(d.get("step_max_ms", 0), 1),
             window=d["window"], backlog_begin=d["backlog_begin"],

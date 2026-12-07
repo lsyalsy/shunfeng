@@ -19,11 +19,11 @@ PY = sys.executable
 
 # (地图, 强度档, 车数) —— 全部指标不劣于参照方案的最小配置
 MATRIX = [
-    ("M10", "3000", 300),
-    ("M10", "4500", 400),
+    ("M10", "3000", 200),
+    ("M10", "4500", 300),
     ("M10", "6000", 400),
-    ("M05", "4500", 400),
-    ("M20", "4500", 400),
+    ("M05", "4500", 300),
+    ("M20", "4500", 300),
 ]
 
 # 赛题给出的参照方案指标
@@ -77,7 +77,8 @@ def main():
             d["window"] >= b["window"] and d["backlog_begin"] <= b["b0"]
             and d["backlog_end"] <= b["b1"] and d["backlog_final"] == 0
             and single <= b["single"] and d["last_finish"] <= b["last"]
-            and d["late"] == 0 and not d["errors"]
+            and d["distance"] <= b["dist"] and d["late"] == 0
+            and d["served"] == d["tasks"] and not d["errors"]
             and d["cell_conflicts"] == 0 and d["edge_conflicts"] == 0)
         row = [
             f"{m}_{case}", n, f"全向{d['omni']}/差速{d['diff']}",

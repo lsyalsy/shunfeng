@@ -56,6 +56,10 @@ def metrics(plan_csv: str):
 def main():
     rows = []
     for p in sorted(glob.glob(os.path.join(OUT, "plan_*.csv"))):
+        tag = os.path.basename(p)[len("plan_"):-len(".csv")]
+        parts = tag.split("_")
+        if len(parts) != 3 or not parts[2].endswith("agv"):
+            continue
         tag, key, m = metrics(p)
         if key not in REF:
             continue

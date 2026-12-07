@@ -48,6 +48,11 @@ class Grid:
         self.local_cache = {}
         self.local_cache_hits = 0
         self.local_cache_miss = 0
+        self.use_numba = False
+        self.use_numba_path = False
+        self._numba_bfs = None
+        self._numba_path = None
+        self._path_buf = None
 
     def field(self, goal: Coord, avoid=frozenset(), box=None, src=None,
               python_small: bool = False):
@@ -83,16 +88,41 @@ class Grid:
                 walk[c[0] - x0, c[1] - y0] = False
         gx, gy = goal[0] - x0, goal[1] - y0
         walk[gx, gy] = True
+        sx = sy = -1
+        if src is not None and x0 <= src[0] < x1 and y0 <= src[1] < y1:
+            sx, sy = src[0] - x0, src[1] - y0
+            walk[sx, sy] = True     # 起点必须可通行：改道拼接后当前格可能已在 avoid 里
+        if self.use_numba:
+            if self._numba_bfs is None:
+                try:
+                    from fast_kernels import bfs_field
+                    self._numba_bfs = bfs_field
+                except ImportError:
+                    # 交付环境未安装 numba 时仍可运行，只是 BFS 慢一些。
+                    self.use_numba = False
+            if self.use_numba:
+                sub = self._numba_bfs(walk, gx, gy, sx, sy, INF)
+            else:
+                sub = self._bfs_numpy(walk, gx, gy, sx, sy)
+        else:
+            sub = self._bfs_numpy(walk, gx, gy, sx, sy)
+        if box is None:
+            d = sub
+        else:
+            d = np.full((self.nx, self.ny), INF, dtype=np.int32)
+            d[x0:x1, y0:y1] = sub
+        self.bfs_count += 1
+        self.bfs_time += time.perf_counter() - t0
+        return d
+
+    @staticmethod
+    def _bfs_numpy(walk, gx: int, gy: int, sx: int = -1, sy: int = -1):
         sub = np.full(walk.shape, INF, dtype=np.int32)
         sub[gx, gy] = 0
         seen = np.zeros(walk.shape, dtype=bool)
         seen[gx, gy] = True
         frontier = seen.copy()
         step = 0
-        sx = sy = -1
-        if src is not None and x0 <= src[0] < x1 and y0 <= src[1] < y1:
-            sx, sy = src[0] - x0, src[1] - y0
-            walk[sx, sy] = True     # 起点必须可通行：改道拼接后当前格可能已在 avoid 里
         while frontier.any():
             step += 1
             nxt = np.zeros_like(frontier)
@@ -107,14 +137,7 @@ class Grid:
             frontier = nxt
             if sx >= 0 and seen[sx, sy]:
                 break
-        if box is None:
-            d = sub
-        else:
-            d = np.full((self.nx, self.ny), INF, dtype=np.int32)
-            d[x0:x1, y0:y1] = sub
-        self.bfs_count += 1
-        self.bfs_time += time.perf_counter() - t0
-        return d
+        return sub
 
     def _bfs_python(self, goal: Coord, avoid, box, src=None):
         """小窗口队列 BFS，返回与 _bfs 相同的全图 int32 距离场。
@@ -284,6 +307,23 @@ class Grid:
 
     def path(self, start: Coord, goal: Coord, field: np.ndarray, head: int = 0):
         """沿距离场贪心下降取一条最短路；同层优先保持当前朝向以减少转向。"""
+        if self.use_numba_path:
+            if self._numba_path is None:
+                try:
+                    from fast_kernels import greedy_path
+                    self._numba_path = greedy_path
+                except ImportError:
+                    self.use_numba_path = False
+            if self.use_numba_path:
+                if self._path_buf is None:
+                    self._path_buf = np.empty((self.nx * self.ny, 2),
+                                              dtype=np.int32)
+                n = self._numba_path(
+                    self.free, field, start[0], start[1],
+                    goal[0], goal[1], head, self._path_buf)
+                if n == 0:
+                    return None
+                return [tuple(p) for p in self._path_buf[:n]]
         if field[start[0], start[1]] >= INF:
             return None
         path = [start]

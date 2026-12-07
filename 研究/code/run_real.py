@@ -195,6 +195,8 @@ def main():
                 astar=grid.astar_count, astar_s=grid.astar_time,
                 local_cache_hits=grid.local_cache_hits,
                 local_cache_miss=grid.local_cache_miss,
+                path_cache_hits=pl.path_cache_hits,
+                field_cache_hits=pl.field_cache_hits,
                 max_single_cage=single,
                 step_mean_ms=sum(steps) / max(len(steps), 1),
                 step_max_ms=max(steps or [0]),

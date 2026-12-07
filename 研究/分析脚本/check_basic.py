@@ -83,6 +83,10 @@ if __name__ == "__main__":
     ok = True
     for p in sorted(glob.glob(os.path.join(OUT, "plan_*.csv"))):
         tag = os.path.basename(p)[len("plan_"):-len(".csv")]
+        parts = tag.split("_")
+        # 跳过 prof、limit 等非正式标签，只处理 地图_强度_车数agv。
+        if len(parts) != 3 or not parts[2].endswith("agv"):
+            continue
         ok &= check(tag)
     print()
     print("=" * 66)

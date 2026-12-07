@@ -28,10 +28,11 @@ class Planner:
                  horizon: int = 4800, log=print,
                  max_wait: int = 20, max_wait_target: int = 200,
                  max_reroute: int = 4, cand: int = 16,
-                 use_astar: bool = False, local_cache: bool = False,
+                 use_astar: bool = False, local_cache: bool = True,
                  python_small: bool = False, return_mode: str = "home",
                  return_avoid_u: bool = True, field_cache: bool = False,
-                 avoid_keep: int = 0, path_cache: bool = False):
+                 avoid_keep: int = 0, path_cache: bool = True,
+                 numba_bfs: bool = True, numba_path: bool = False):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -51,6 +52,8 @@ class Planner:
         self.field_cache = field_cache
         self.avoid_keep = avoid_keep
         self.path_cache = path_cache
+        self.g.use_numba = numba_bfs
+        self.g.use_numba_path = numba_path
         self._static_paths: dict = {}
         self.path_cache_hits = 0
         self._reroute_fields: dict = {}
@@ -350,7 +353,14 @@ class Planner:
         返回 (occ, 到达时刻, 到达朝向)，occ 覆盖 t0+1..到达。
         """
         res = self.res
+        next_free = res.next_free
+        occ_get = res.occ.get
+        park_get = res.park.get
+        edges = res.edges
+        horizon = self.horizon
         cur, t = start, t0
+        cur_row = occ_get(cur)
+        cur_park = park_get(cur)
         occ: list = []
         avoid: set = set()
         reroutes = 0
@@ -369,6 +379,8 @@ class Planner:
         i = 1
         while i < len(path):
             nxt = path[i]
+            nxt_row = occ_get(nxt)
+            nxt_park = park_get(nxt)
             nd = DIR_OF[(nxt[0] - cur[0], nxt[1] - cur[1])]
             turn = 0 if kind == "omni" else rot_seconds(head, nd, "diff", self.rt)
             te = t + turn + 1
@@ -377,10 +389,12 @@ class Planner:
             ok = False
             w = 0
             while w <= wmax:
-                if res.blocked(nxt, te, me):
+                if ((nxt_row is not None and te <= horizon and nxt_row[te])
+                        or (nxt_park is not None and te >= nxt_park[1]
+                            and nxt_park[0] != me)):
                     # 跳过目标格被连续占用的若干秒；等待时长与逐秒重试等价。
-                    nf = res.next_free(nxt, te + 1, me, self.horizon)
-                    if nf > self.horizon:
+                    nf = next_free(nxt, te + 1, me, horizon)
+                    if nf > horizon:
                         te += 1
                         w += 1
                     else:
@@ -388,17 +402,26 @@ class Planner:
                         te += step
                         w += step
                     continue
-                if not res.edge_blocked(cur, nxt, te - 1):
+                if (nxt, cur, te - 1) not in edges:
                     good = True
-                    for k in range(t + 1, te):
-                        if res.blocked(cur, k, me):
+                    k0, k1 = t + 1, te - 1
+                    if k0 <= k1:
+                        if (cur_park is not None and cur_park[0] != me
+                                and k1 >= cur_park[1]):
                             good = False
-                            break
-                    if good and last and hold:
-                        for k in range(te, te + hold + 1):
-                            if res.blocked(nxt, k, me):
+                        elif cur_row is not None and k0 <= horizon:
+                            if cur_row.find(b"\x01", k0,
+                                            min(horizon, k1) + 1) >= 0:
                                 good = False
-                                break
+                    if good and last and hold:
+                        k1 = te + hold
+                        if (nxt_park is not None and nxt_park[0] != me
+                                and k1 >= nxt_park[1]):
+                            good = False
+                        elif nxt_row is not None and te <= horizon:
+                            if nxt_row.find(b"\x01", te,
+                                            min(horizon, k1) + 1) >= 0:
+                                good = False
                     if good:
                         ok = True
                         break
@@ -448,6 +471,7 @@ class Planner:
                 occ.append((k, cur, "turn", head))
             occ.append((te, nxt, "move", nh))
             t, cur, head = te, nxt, nh
+            cur_row, cur_park = nxt_row, nxt_park
             i += 1
         return occ, t, head
 
