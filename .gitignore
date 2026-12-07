@@ -12,3 +12,19 @@ OLD/
 # Python 缓存
 __pycache__/
 *.pyc
+
+# 运行生成的大体积轨迹；正式交付包由构建脚本从本地冻结结果复制。
+# 指标 JSON、汇总 CSV 与实验日志仍按需入库，保证数字可审计。
+研究/code/output/plan_*.csv
+研究/code/output/paths_*.csv
+研究/code/output/*.prof
+研究/性能优化记录/*.out
+
+# 本地性能/内存临时输出
+*.memlog
+
+# Spec 工作流的过程产物（保留在本地，不随代码提交）
+.trae/
+
+# 根目录临时压缩包
+/交付包.zip
