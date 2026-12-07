@@ -80,6 +80,8 @@ def main():
     ap.add_argument("--map", default="M10")
     ap.add_argument("--case", default="3000")
     ap.add_argument("--agv", type=int, default=300)
+    ap.add_argument("--fleet-kind", default="original",
+                    choices=["original", "omni_first", "all_omni", "all_diff"])
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--viz", type=int, default=0)
     ap.add_argument("--tag", default="")
@@ -98,7 +100,7 @@ def main():
 
     t_all = time.perf_counter()
     sc = load_map(mp)
-    sc = load_fleet(sc, fp, max_n=args.agv)
+    sc = load_fleet(sc, fp, max_n=args.agv, fleet_kind=args.fleet_kind)
     tasks = load_tasks(sc, tp, limit=args.limit)
     n_omni = sc.kinds.count("omni")
     n_diff = sc.kinds.count("diff")
@@ -204,7 +206,8 @@ def main():
                 utilization=util, plan_csv=plan_csv, path_csv=path_csv,
                 fail_reasons=pl.fail_reasons,
                 stage_stats=pl.stage_stats,
-                stage_time={k: round(v, 3) for k, v in pl.stage_time.items()}))
+                stage_time={k: round(v, 3) for k, v in pl.stage_time.items()},
+                task_trace=pl.task_trace))
             with open(args.json, "w", encoding="utf-8") as f:
                 json.dump(out, f, ensure_ascii=False, indent=1)
         print("—— 独立逐秒校验结果（只读导出文件）——")

@@ -80,12 +80,20 @@ def check(tag):
 
 
 if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tags", default=None,
+                    help="逗号分隔的完整标签，如 M10_3000_153agv；默认检查全部")
+    args = ap.parse_args()
+    only = set(args.tags.split(",")) if args.tags else None
     ok = True
     for p in sorted(glob.glob(os.path.join(OUT, "plan_*.csv"))):
         tag = os.path.basename(p)[len("plan_"):-len(".csv")]
         parts = tag.split("_")
         # 跳过 prof、limit 等非正式标签，只处理 地图_强度_车数agv。
         if len(parts) != 3 or not parts[2].endswith("agv"):
+            continue
+        if only is not None and tag not in only:
             continue
         ok &= check(tag)
     print()

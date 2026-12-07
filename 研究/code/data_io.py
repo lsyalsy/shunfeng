@@ -80,11 +80,21 @@ def load_map(path: str) -> Scene:
     )
 
 
-def load_fleet(scene: Scene, path: str, max_n: int | None = None) -> Scene:
+def load_fleet(scene: Scene, path: str, max_n: int | None = None,
+               fleet_kind: str = "original") -> Scene:
     with open(path, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     if max_n:
         rows = rows[:max_n]
+        if fleet_kind == "omni_first":
+            # 只在前 N 个编号内部稳定排序，不借用 N 之外的车辆坐标。
+            rows = sorted(rows, key=lambda r: 0 if r["车型"].strip() == "全向" else 1)
+    if fleet_kind == "all_omni":
+        for r in rows:
+            r["车型"] = "全向"
+    elif fleet_kind == "all_diff":
+        for r in rows:
+            r["车型"] = "差速"
     scene.agv_id = [r["AGV编号"] for r in rows]
     scene.starts = [(int(r["横坐标"]), int(r["纵坐标"])) for r in rows]
     scene.kinds = [KIND_MAP.get(r["车型"].strip(), "omni") for r in rows]

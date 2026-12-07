@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """实验矩阵：按赛题要求批量跑算例，汇总成一张表。
 
-    python run_matrix.py                 # 全矩阵
-    python run_matrix.py --only 3000     # 只跑某一档
+    python run_matrix.py                 # 车辆压缩后的 small 矩阵
+    python run_matrix.py --fleet safe    # 余量更大的推荐配置
+    python run_matrix.py --fleet baseline  # 原 200/300/400 性能基线
+    python run_matrix.py --only 3000     # 只跑强度 3000 档
 """
 from __future__ import annotations
 
@@ -25,6 +27,30 @@ MATRIX = [
     ("M05", "4500", 300),
     ("M20", "4500", 300),
 ]
+
+# 车辆压缩实验的极限低点；每项附带经过完整验证的调度参数。
+# 153/225 的最长单笼接近示例上限，正式交付可优先使用 FLEET_SAFE。
+FLEET_SMALL = [
+    ("M10", "3000", 153, {"tail_guard": 50, "window_boost": 60}),
+    ("M10", "4500", 225,
+     {"tail_guard": 50, "window_boost": 60, "home_bonus": 20}),
+    ("M10", "6000", 335, {"tail_guard": 50, "window_boost": 60}),
+    ("M05", "4500", 220,
+     {"tail_guard": 50, "window_boost": 60, "home_bonus": 20}),
+    ("M20", "4500", 261, {"tail_guard": 50, "window_boost": 60}),
+]
+
+# 余量更大的推荐减车配置；均有达标记录，部分经过三个哈希种子复跑。
+FLEET_SAFE = [
+    ("M10", "3000", 160, {}),
+    ("M10", "4500", 227, {"tail_guard": 50, "window_boost": 60}),
+    ("M10", "6000", 340, {"tail_extra": 2}),
+    ("M05", "4500", 221, {"tail_guard": 50, "window_boost": 60}),
+    ("M20", "4500", 263, {"tail_guard": 50, "window_boost": 60}),
+]
+
+# 减车实验共用的边界参数；home_bonus 只在低障碍地图按算例启用。
+SMALL_COMMON = {"tail_guard": 50, "window_boost": 60}
 
 # 赛题给出的参照方案指标
 BASE = {
@@ -52,16 +78,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default=None)
     ap.add_argument("--base", default=None)
+    ap.add_argument("--fleet", choices=["baseline", "small", "safe"],
+                    default="small", help="选择原车数/极限减车/推荐减车矩阵")
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     rows = []
-    for (m, case, n) in MATRIX:
+    matrix = {"baseline": [(m, c, n, {}) for m, c, n in MATRIX],
+              "small": FLEET_SMALL, "safe": FLEET_SAFE}[args.fleet]
+    for (m, case, n, overrides) in matrix:
         if args.only and case != args.only:
             continue
         tag = f"{m}_{case}_{n}agv"
+        if args.fleet != "baseline":
+            tag += f"_{args.fleet}"
         js = os.path.join(OUT, f"metrics_{tag}.json")
         cmd = [PY, os.path.join(HERE, "run_real.py"), "--map", m,
-               "--case", case, "--agv", str(n), "--json", js]
+               "--case", case, "--agv", str(n), "--tag", tag, "--json", js]
+        for key, value in overrides.items():
+            cmd += ["--set", f"{key}={value}"]
         if args.base:
             cmd += ["--base", args.base]
         print("=" * 70)
@@ -99,9 +133,10 @@ def main():
         ]
         rows.append(row)
 
-    out = os.path.join(OUT, "实验矩阵.csv")
+    suffix = "" if args.fleet == "baseline" else f"_{args.fleet}"
+    out = os.path.join(OUT, f"实验矩阵{suffix}.csv")
     with open(out, "w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(COLS)
         w.writerows(rows)
     print("=" * 70)

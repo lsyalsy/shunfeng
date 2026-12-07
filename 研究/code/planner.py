@@ -32,7 +32,16 @@ class Planner:
                  python_small: bool = False, return_mode: str = "home",
                  return_avoid_u: bool = True, field_cache: bool = False,
                  avoid_keep: int = 0, path_cache: bool = True,
-                 numba_bfs: bool = True, numba_path: bool = False):
+                 numba_bfs: bool = True, numba_path: bool = False,
+                 reserve_tail: bool = True, single_limit: int = 0,
+                 order: str = "arrive", tail_guard: int = 300,
+                 single_hard: bool = False, detour_radius: int = 6,
+                 wait_empty: int = 60, wait_loaded: int = 90,
+                 wait_return: int = 180, order_window: int = 300,
+                 parking: str = "count", trace_failures: bool = False,
+                 near_radius: int = 8, near_max: int = 10,
+                 tail_extra: int = 0, window_boost: int = 0,
+                 home_bonus: int = 0):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -52,6 +61,25 @@ class Planner:
         self.field_cache = field_cache
         self.avoid_keep = avoid_keep
         self.path_cache = path_cache
+        self.reserve_tail = reserve_tail
+        self.single_limit = single_limit
+        self.single_hard = single_hard
+        self.order = order
+        self.tail_guard = tail_guard
+        self.detour_radius = detour_radius
+        self.wait_empty = wait_empty
+        self.wait_loaded = wait_loaded
+        self.wait_return = wait_return
+        self.order_window = order_window
+        self.parking_mode = parking
+        self.trace_failures = trace_failures
+        self.near_radius = near_radius
+        self.near_max = near_max
+        self.tail_extra = tail_extra
+        self.window_boost = window_boost
+        self.home_bonus = home_bonus
+        self.task_trace: dict = {}
+        self._last_reason_counts: dict = {}
         self.g.use_numba = numba_bfs
         self.g.use_numba_path = numba_path
         self._static_paths: dict = {}
@@ -64,6 +92,7 @@ class Planner:
         self.fD: dict = {}
         self.fP: dict = {}
         self.parking: set = set()
+        self.standby_cells: dict = {}
         self.special = (set(scene.upoints.values()) | set(scene.dpoints.values())
                         | set(scene.cards.values()) | set(scene.chargers)
                         | set(scene.waits))
@@ -149,9 +178,23 @@ class Planner:
         for t in self.tasks:
             cnt[t.pick] = cnt.get(t.pick, 0) + 1
         total = max(len(self.tasks), 1)
-        need = {u: max(1, int(round(n * c / total))) for u, c in cnt.items()}
+        if self.parking_mode == "work":
+            weight = {}
+            for t in self.tasks:
+                loaded = abs(t.pick[0] - t.drop[0]) + abs(t.pick[1] - t.drop[1])
+                weight[t.pick] = weight.get(t.pick, 0) + loaded + 40
+            total_weight = max(sum(weight.values()), 1)
+            need = {u: max(1, int(round(n * w / total_weight)))
+                    for u, w in weight.items()}
+        elif self.parking_mode == "count0":
+            need = {u: int(n * c / total) for u, c in cnt.items()}
+        else:
+            need = {u: max(1, int(round(n * c / total))) for u, c in cnt.items()}
         while sum(need.values()) > n:
-            u = max(need, key=lambda k: need[k])
+            u = max((u for u in need if need[u] > (0 if self.parking_mode == "count0" else 1)),
+                    key=lambda k: need[k], default=None)
+            if u is None:
+                u = max(need, key=lambda k: need[k])
             need[u] -= 1
         while sum(need.values()) < n:
             u = max(need, key=lambda k: need[k])
@@ -342,6 +385,26 @@ class Planner:
             self._pos[car.i, 1] = car.pos[1]
         self.log(f"  初始归位：{moved} 台车移动到停车格")
 
+    def _nearby_standby(self, D: Coord, car: Car, park: frozenset,
+                        occupied: frozenset):
+        """在 D 附近找不挡装卸的临时等待格；只返回当前明确空闲的格子。"""
+        R = self.near_radius
+        x0, y0 = max(0, D[0] - R), max(0, D[1] - R)
+        x1, y1 = min(self.g.nx, D[0] + R + 1), min(self.g.ny, D[1] + R + 1)
+        out = []
+        for x in range(x0, x1):
+            for y in range(y0, y1):
+                c = (x, y)
+                if c == D or c in self.special or c in park or c in occupied:
+                    continue
+                if not self.g.free[x, y]:
+                    continue
+                if self.res.park.get(c) is not None:
+                    continue
+                out.append((abs(x - D[0]) + abs(y - D[1]), c))
+        out.sort()
+        return out[:self.near_max]
+
     # ------------------------------------------------------------------ 轨迹段
     def plan_leg(self, start: Coord, head: int, kind: str, me: int,
                  target: Coord, path_fn, t0: int, hold: int = 0,
@@ -437,9 +500,9 @@ class Planner:
                     return None
                 # 先做局部绕行：小窗口内绕开阻塞格，再接回原路径。
                 # 整段重算的窗口在长距离载货段上几乎等于全图，代价高一个量级。
-                j = min(i + 6, len(path) - 1)
+                j = min(i + self.detour_radius, len(path) - 1)
                 if j > i:
-                    det = self.g.local_path(cur, path[j], 6,
+                    det = self.g.local_path(cur, path[j], self.detour_radius,
                                              avoid | {nxt}, head,
                                              use_cache=self.local_cache,
                                              python_small=self.python_small)
@@ -519,7 +582,7 @@ class Planner:
                 d = abs(car.home[0] - u[0]) + abs(car.home[1] - u[1])
                 cand.append((0 if car.home_u == u else 1, d, car.i))
             cand.sort()
-            for _, _, i in cand[:k]:
+            for _, _, i in cand[:k + self.tail_extra]:
                 used.add(i)
                 self.tail_cars[i] = last_arr
         self.log(f"  尾批预留：{len(self.tail_cars)} 台车专供到达 "
@@ -534,7 +597,8 @@ class Planner:
         return out
 
     def _candidates(self, task, limit: int | None = None,
-                    on_time_only: bool = False, tu: dict | None = None) -> list:
+                    on_time_only: bool = False, tu: dict | None = None,
+                    single_only: bool = False) -> list:
         """候选车按「能否按时」排序；on_time_only 时直接剔除注定超时的车。"""
         U, D = task.pick, task.drop
         fU, fD = self.fU[U], self.fD[D]
@@ -557,14 +621,28 @@ class Planner:
                 continue          # 取笼开始就已超出仿真时长，必然无法完成
             fin = arr + ps + loaded + ds
             tl = self.tail_cars.get(car.i)
-            if tl is not None and task.arrive < tl and fin + 300 > tl:
+            if tl is not None and task.arrive < tl and fin + self.tail_guard > tl:
                 continue          # 尾批专车：不接会拖到最后的活
             late = fin > task.deadline
             if late and on_time_only:
                 continue
-            out.append((late, fin, dd, car))
-        out.sort(key=lambda z: (z[0], z[1], z[2]))
-        return [z[3] for z in out[:limit or self.cand]]
+            over_single = (self.single_limit > 0
+                           and fin - task.arrive > self.single_limit)
+            if over_single and single_only:
+                continue
+            effective_fin = fin
+            if self.home_bonus > 0 and car.home_u == U:
+                effective_fin -= self.home_bonus
+            if self.single_limit > 0:
+                out.append((late, over_single, effective_fin, dd, car))
+            else:
+                out.append((late, False, effective_fin, dd, car))
+        if self.single_limit > 0:
+            out.sort(key=lambda z: (z[0], z[1], z[2], z[3]))
+        else:
+            # 默认仍是原实现：是否超时、预计完成、空驶距离。
+            out.sort(key=lambda z: (z[0], z[2], z[3]))
+        return [z[4] for z in out[:limit or self.cand]]
 
     def serve(self, car: Car, task, tu: dict | None = None) -> bool:
         rt = self.rt
@@ -578,6 +656,7 @@ class Planner:
         start, shead = car.pos, car.head
         # 若上一单没有回程，车停在放笼点 D，那里有一个临时 park 占位；
         # 本单出发时释放它，后续 occ 会登记离开前的等待段。
+        old_standby = self.standby_cells.get(car.i)
         if self.return_mode == "none" and start != home:
             self.res.clear_park(start, car.i)
         # 1) 停车格 → U → 取笼（先小窗口寻路，失败再退到全域距离场）
@@ -607,7 +686,7 @@ class Planner:
         _ts = time.perf_counter()
         for _ in range(6):
             r = self.plan_leg(start, shead, kind, car.i, U, fn1, t_dep,
-                              hold=ps, max_wait=60)
+                              hold=ps, max_wait=self.wait_empty)
             if r is None:
                 self._stage("empty_fail", time.perf_counter() - _ts)
                 return self._fail("空驶段规划失败")
@@ -645,7 +724,7 @@ class Planner:
             return self._fail("放笼点被占")
         _ts = time.perf_counter()
         r = self.plan_leg(U, head1, kind, car.i, D, fn2, t_arr + ps,
-                          hold=ds, max_wait=90)
+                          hold=ds, max_wait=self.wait_loaded)
         if r is None:
             self._stage("loaded_fail", time.perf_counter() - _ts)
             return self._fail("载货段规划失败")
@@ -658,9 +737,34 @@ class Planner:
             return self._fail("超出仿真时长")
         if not self.allow_late and finish > task.deadline:
             return self._fail("超时")
+        if (self.single_limit > 0 and self.single_hard
+                and not self.allow_late
+                and finish - task.arrive > self.single_limit):
+            return self._fail("超单笼示例时长")
 
         # 3) D → 停车格（回程：避开其他车停车格与全部取笼点，避免与出货车流对冲）
-        if self.return_mode == "none":
+        near_done = False
+        if self.return_mode == "near":
+            occupied = {c.pos for c in self.cars if c.i != car.i}
+            for _, spot in self._nearby_standby(D, car, park, occupied):
+                if self.res.blocked(spot, finish + 1, car.i):
+                    continue
+
+                def fn_near(cur, av, hd, spot=spot):
+                    return self.g.local_path(cur, spot, self.near_radius,
+                                             (park - {home}) | av, hd)
+
+                r = self.plan_leg(D, head2, kind, car.i, spot, fn_near,
+                                  finish, max_wait=30)
+                if r is not None and r[1] <= self.horizon:
+                    occ3, t_home, head3 = r
+                    home = spot
+                    retired = False
+                    near_done = True
+                    break
+        if near_done:
+            pass
+        elif self.return_mode == "none":
             # 实验：不规划回程，车停在 D，下一单直接从 D 空驶到 U。
             # 只在预约表预先登记有限的 60 秒等待，避免其他车穿过；
             # 车辆 segs 仍结束于 finish，下一单会从 finish 开始补写轨迹。
@@ -687,7 +791,8 @@ class Planner:
                 return p
 
             _ts = time.perf_counter()
-            r = self.plan_leg(D, head2, kind, car.i, home, fn3, finish, max_wait=180)
+            r = self.plan_leg(D, head2, kind, car.i, home, fn3, finish,
+                              max_wait=self.wait_return)
             if r is None:
                 self._stage("return_fail", time.perf_counter() - _ts)
                 return self._fail("回程段规划失败")
@@ -714,6 +819,11 @@ class Planner:
         all_occ += occ1 + pick_occ + occ2 + drop_occ + occ3
         self.commit(car, all_occ, prev=(car.t, start))
         car.pos, car.t, car.head = home, t_home, head3
+        if old_standby is not None and old_standby != home:
+            self.res.clear_park(old_standby, car.i)
+            self.standby_cells.pop(car.i, None)
+        if near_done:
+            self.standby_cells[car.i] = home
         if retired:
             # 车停在回程途中，不再回停车格：释放原停车格，也不做无限期占位
             self.res.clear_park(car.home, car.i)
@@ -734,22 +844,71 @@ class Planner:
         """按到达时刻推进，同一时刻内「最晚必须开始取笼」越紧的越先排。
         前三轮只接受按时方案，最后一轮才允许超时兜底，保证不丢单。"""
         done = 0
-        self._reserve_tail()
-        pending = sorted(self.tasks,
-                         key=lambda t: (t.arrive, self._must[t.tid]))
+        if self.reserve_tail:
+            self._reserve_tail()
+        if self.order == "must":
+            pending = sorted(self.tasks, key=lambda t: self._must[t.tid])
+        elif self.order == "window":
+            # 只把「最晚开始」已进入当前到达时刻附近的任务提前，
+            # 其余任务仍按到达批次处理，避免全局未来任务挤占当前运力。
+            pending = sorted(
+                self.tasks,
+                key=lambda t: (t.arrive // self.order_window,
+                               self._must[t.tid]))
+        elif self.order == "long":
+            pending = sorted(self.tasks,
+                             key=lambda t: (t.arrive,
+                                            -int(self.fD[t.drop][t.pick[0], t.pick[1]]),
+                                            self._must[t.tid]))
+        else:
+            pending = sorted(self.tasks,
+                             key=lambda t: (t.arrive, self._must[t.tid]))
+        if self.window_boost > 0:
+            # 只在同一到达批次内部，把可能在 4200 后完成的任务提前；
+            # 不跨批次，避免重演全局排序导致的流水紊乱。
+            new_pending = []
+            i = 0
+            while i < len(pending):
+                j = i + 1
+                while j < len(pending) and pending[j].arrive == pending[i].arrive:
+                    j += 1
+                group = pending[i:j]
+                if 4080 <= group[0].arrive <= 4200:
+                    group.sort(key=lambda t: (
+                        0 if t.arrive + self._tmin[t.tid] > 4200 - self.window_boost else 1,
+                        self._must[t.tid]))
+                new_pending.extend(group)
+                i = j
+            pending = new_pending
         for rnd in range(4):
             self.allow_late = (rnd == 3)
             left = []
             for k, task in enumerate(pending):
                 t0 = time.perf_counter()
                 tu = self._u_free(task)
-                pool = self._candidates(task, len(self.cars), not self.allow_late, tu)
+                pool = self._candidates(
+                    task, len(self.cars), not self.allow_late, tu,
+                    single_only=(self.single_limit > 0 and self.single_hard
+                                 and rnd < 3))
                 hit = False
                 # 每台车在同一单里只试一次。serve 失败不会提交预约，
                 # 因此重复遍历前一档候选只会做完全相同的无效规划。
+                first_reason = None
                 for car in pool:
-                    if self.serve(car, task, tu):
+                    before_reasons = (dict(self.fail_reasons)
+                                      if self.trace_failures else None)
+                    ok = self.serve(car, task, tu)
+                    if not ok and first_reason is None and before_reasons is not None:
+                        for key, value in self.fail_reasons.items():
+                            if value > before_reasons.get(key, 0):
+                                first_reason = key
+                                break
+                    if ok:
                         hit = True
+                        if self.trace_failures:
+                            self.task_trace[task.tid] = dict(
+                                round=rnd, car=car.i, arrive=task.arrive,
+                                must=self._must[task.tid], reason=first_reason)
                         break
                 self.step_ms.append((time.perf_counter() - t0) * 1000)
                 if hit:
