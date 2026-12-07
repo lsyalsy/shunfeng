@@ -114,7 +114,42 @@ def main():
     print("=" * 78)
 
     if verify is None:
-        print("提示：本工程未附带 verifier.py，只输出调度结果，不做逐秒校验。")
+        # 未附带校验器时，只按求解结果统计客观指标，不做合规判定
+        amap = {t.tid: t for t in tasks}
+        fin = {r["tid"]: r["finish"] for r in pl.plan_rows}
+        big = 10 ** 9
+        window = sum(1 for f in fin.values() if WARM < f <= WIN_END)
+        warm = sum(1 for f in fin.values() if f <= WARM)
+        tail = sum(1 for f in fin.values() if f > WIN_END)
+        b0 = sum(1 for t in tasks if t.arrive <= WARM < fin.get(t.tid, big))
+        b1 = sum(1 for t in tasks if t.arrive <= WIN_END < fin.get(t.tid, big))
+        b2 = sum(1 for t in tasks if t.arrive <= SIM_END < fin.get(t.tid, big))
+        on_time = sum(1 for tid, f in fin.items() if f <= amap[tid].deadline)
+        single = max((f - amap[tid].arrive for tid, f in fin.items()),
+                     default=0)
+        last = max(fin.values()) if fin else 0
+        dist = sum(c.dist for c in cars)
+        work = sum(c.work for c in cars)
+        dep = (120000 * n_omni + 100000 * n_diff) * (SIM_END / 3600.0) / 12000.0
+        e_cost = work / 3600.0 * 0.8
+        util = work / (SIM_END * max(len(cars), 1))
+        print("—— 调度结果统计（不解算合规性）——")
+        print(f"计量窗完成 600-4200 : {window} 笼（预热 {warm}，收尾 {tail}）")
+        print(f"吞吐 R = N/Δt       : {window} 笼/小时")
+        print(f"积压 期初(600s)     : {b0}")
+        print(f"积压 期末(4200s)    : {b1}")
+        print(f"积压 结束(4800s)    : {b2}")
+        print(f"全部完成            : {len(fin)}/{len(tasks)}")
+        print(f"全程按时率          : {on_time}/{len(fin)} = "
+              f"{on_time / max(len(fin), 1):.2%}")
+        print(f"最长单笼耗时        : {single:.0f} s")
+        print(f"最后放笼时刻        : {last} s")
+        print(f"总行驶距离          : {dist:,} 米")
+        print(f"车辆利用率          : {util:.1%}")
+        print(f"作业耗电 / 电费     : {work / 3600.0:,.1f} kWh / {e_cost:,.0f} 元")
+        print(f"折旧({len(cars)}台,4800s)  : {dep:,.0f} 元")
+        print(f"总成本              : {e_cost + dep:,.0f} 元")
+        print("=" * 78)
     elif not args.no_verify:
         rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
                      warm=WARM, win_end=WIN_END, limit=args.limit)

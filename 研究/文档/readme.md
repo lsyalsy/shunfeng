@@ -7,7 +7,7 @@
 1. 安装依赖（只需执行一次）：
 
 ```powershell
-pip install numpy matplotlib
+pip install numpy
 ```
 
 2. 进入代码目录：
@@ -32,7 +32,7 @@ Windows 下也可以直接双击 `一键运行.bat`。
 |---|---|
 | 系统 | Windows 10/11（Linux/macOS 命令相同） |
 | Python | 3.10 及以上（3.13.18 已验证） |
-| 依赖 | `numpy`（必需）、`matplotlib`（可选） |
+| 依赖 | `numpy`（唯一必需） |
 | 内存 | 1 GB 以上 |
 | 其他 | 无需 GPU、数据库及联网 |
 
@@ -124,7 +124,7 @@ python run_real.py --base "D:\官方材料\赛题1.3配套材料" --map M05 --ca
 | 现象 | 原因 | 解决方法 |
 |---|---|---|
 | `python 不是内部或外部命令` | 未安装 Python 或未加入 PATH | 重装 Python 并勾选 "Add to PATH" |
-| `ModuleNotFoundError: numpy` | 缺少依赖库 | 运行 `pip install numpy matplotlib` |
+| `ModuleNotFoundError: numpy` | 缺少依赖库 | 运行 `pip install numpy` |
 | 中文乱码 | 控制台编码问题 | 先执行 `chcp 65001` |
 | `找不到文件: ...M10.json` | 数据路径不对 | 用 `--base` 指定目录，或把官方材料放到 `code` 同级 |
 | 运行太慢 | 车数多且未限制单数 | 加 `--limit 500` 先跑小样本 |
