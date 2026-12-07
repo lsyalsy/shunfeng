@@ -27,45 +27,73 @@ def read_csv(path):
 
 
 def load_paths(path, ny, horizon, overrun=None):
-    """返回 {agv: (cells, acts, heads, kind)}，逐秒展开到 horizon。
+    """返回 (cars, issues)，逐秒展开到 horizon。
 
-    overrun 给定时，把结束时刻超出 horizon 的车记进 {agv: 最晚时刻}，
-    供调用方判定「全部动作必须在仿真时长内结束」。
+    每台车的分段必须从 t=0 开始、首尾连续且不重叠；文件结束后的时刻才补
+    原地等待。中间缺口不再用后一段的值静默覆盖。
     """
-    cars = {}
-    for r in read_csv(path):
+    raw = {}
+    issues = []
+    for ln, r in enumerate(read_csv(path), 2):
         v = r["AGV编号"]
-        t0, t1 = int(r["起始时刻"]), int(r["结束时刻"])
-        ci = int(r["横坐标"]) * ny + int(r["纵坐标"])
-        a = ACT[r["动作"]]
-        h = int(r["朝向"])
-        if overrun is not None and t1 > horizon:
-            overrun[v] = max(overrun.get(v, 0), t1)
-        d = cars.get(v)
-        if d is None:
-            kind = "diff" if r["车型"] == "差速" else "omni"
-            d = ([], [], [], kind)
-            cars[v] = d
-        cells, acts, heads, _ = d
-        if t1 >= len(cells):
-            cells.extend([ci] * (t1 + 1 - len(cells)))
-            acts.extend([a] * (t1 + 1 - len(acts)))
-            heads.extend([h] * (t1 + 1 - len(heads)))
-        for t in range(t0, t1 + 1):
-            cells[t] = ci
-            acts[t] = a
-            heads[t] = h
-    for v, (cells, acts, heads, kind) in cars.items():
+        try:
+            t0, t1 = int(r["起始时刻"]), int(r["结束时刻"])
+            x, y = int(r["横坐标"]), int(r["纵坐标"])
+            h = int(r["朝向"])
+            a = ACT[r["动作"]]
+        except (KeyError, ValueError) as exc:
+            issues.append(f"路径第 {ln} 行字段非法：{exc}")
+            continue
+        if t0 < 0 or t1 < t0:
+            issues.append(f"{v} 路径时段非法 [{t0},{t1}]")
+        ci = x * ny + y
+        if t1 > horizon:
+            if overrun is not None:
+                overrun[v] = max(overrun.get(v, 0), t1)
+        kind = "diff" if r["车型"] == "差速" else "omni"
+        raw.setdefault(v, []).append((t0, t1, ci, a, h, kind))
+
+    cars = {}
+    for v, rows in raw.items():
+        rows.sort(key=lambda z: (z[0], z[1]))
+        kind = rows[0][5]
+        if any(r[5] != kind for r in rows):
+            issues.append(f"{v} 路径中的车型不一致")
+        cells, acts, heads = [], [], []
+        expected = 0
+        for t0, t1, ci, a, h, _ in rows:
+            if t0 != expected:
+                issues.append(f"{v} 轨迹在 {expected}–{t0} 之间存在缺口或重叠")
+            if t1 < expected:
+                issues.append(f"{v} 轨迹时段重叠：[{t0},{t1}]，"
+                              f"上一段结束于 {expected - 1}")
+                continue
+            if t1 >= len(cells):
+                pad = t1 + 1 - len(cells)
+                cells.extend([ci] * pad)
+                acts.extend([a] * pad)
+                heads.extend([h] * pad)
+            for t in range(max(t0, expected), t1 + 1):
+                cells[t] = ci
+                acts[t] = a
+                heads[t] = h
+            expected = t1 + 1
+        if not cells:
+            issues.append(f"{v} 没有有效轨迹段")
+            continue
         if len(cells) <= horizon:
             cells.extend([cells[-1]] * (horizon + 1 - len(cells)))
-            acts.extend([1] * (horizon + 1 - len(acts)))
+            acts.extend([ACT["wait"]] * (horizon + 1 - len(acts)))
             heads.extend([heads[-1]] * (horizon + 1 - len(heads)))
-    return cars
+        cars[v] = (cells, acts, heads, kind)
+    return cars, issues
 
 
 def verify(map_path, task_path, plan_path, path_path, horizon=4800,
-           warm=600, win_end=4200, limit=None):
-    mp = json.load(open(map_path, encoding="utf-8"))
+           warm=600, win_end=4200, limit=None, fleet_path=None,
+           fleet_kind="original", fleet_n=None):
+    with open(map_path, encoding="utf-8") as f:
+        mp = json.load(f)
     nx, ny = int(mp["列数"]), int(mp["行数"])
     rt = mp["运行参数"]
     U = {o["编号"]: (int(o["横坐标"]), int(o["纵坐标"])) for o in mp["上料点"]}
@@ -103,10 +131,66 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
         errs.append(f"计划出现未知任务 {len(seen - set(tasks))} 个")
 
     over = {}
-    cars = load_paths(path_path, ny, horizon, over)
+    cars, path_issues = load_paths(path_path, ny, horizon, over)
+    errs.extend(path_issues[:20])
+    if len(path_issues) > 20:
+        errs.append(f"另有轨迹连续性问题 {len(path_issues) - 20} 项")
     if over:
         errs.append(f"轨迹超出仿真时长：{len(over)} 台车，"
                     f"最晚到 {max(over.values())} 秒（上限 {horizon}）")
+
+    # 官方车队核对：正式运行必须传入 fleet_path。selftest 的临时小图没有
+    # 官方车队文件，因此允许省略；这不是对正式结果放宽检查。
+    if fleet_path:
+        from data_io import HEAD_MAP, KIND_MAP, select_fleet_rows
+        if limit is None:
+            fleet_rows_all = select_fleet_rows(fleet_path, None, "original")
+            known = {r["AGV编号"] for r in fleet_rows_all}
+            unknown = sorted(set(cars) - known)
+            if unknown:
+                errs.append(f"轨迹含官方车队之外的车辆 {len(unknown)} 台：{unknown[:3]}")
+            # 优先使用调用方声明的 N；未声明时按车辆集合反推，且要求唯一。
+            candidates = ([fleet_n] if fleet_n is not None
+                          else range(1, len(fleet_rows_all) + 1))
+            matches = []
+            for n in candidates:
+                if n is None or not (1 <= n <= len(fleet_rows_all)):
+                    continue
+                rows = select_fleet_rows(fleet_path, n, fleet_kind)
+                if {r["AGV编号"] for r in rows} == set(cars):
+                    matches.append(rows)
+            if not matches:
+                errs.append("轨迹车辆集合与声明的前 N 台/敏感性规则不一致")
+            else:
+                matched = matches[0]
+                for r in matched:
+                    v = r["AGV编号"]
+                    if v not in cars:
+                        continue
+                    cells, acts, heads, kind = cars[v]
+                    expected_cell = int(r["横坐标"]) * ny + int(r["纵坐标"])
+                    expected_head = HEAD_MAP.get(r["初始朝向"].strip().upper(), 0)
+                    expected_kind = "diff" if KIND_MAP.get(
+                        r["车型"].strip(), "omni") == "diff" else "omni"
+                    if cells[0] != expected_cell:
+                        errs.append(f"{v} t=0 位置 {divmod(cells[0], ny)} "
+                                    f"!= 官方 {(int(r['横坐标']), int(r['纵坐标']))}")
+                    if heads[0] != expected_head:
+                        errs.append(f"{v} 初始朝向 {heads[0]} != {expected_head}")
+                    if kind != expected_kind:
+                        errs.append(f"{v} 车型 {kind} != {expected_kind}")
+        else:
+            # --limit 只服务调试：轨迹通常仍含全部 N 台车，按声明 N 核对初态。
+            rows = select_fleet_rows(fleet_path, fleet_n, fleet_kind)
+            for r in rows:
+                v = r["AGV编号"]
+                if v not in cars:
+                    continue
+                cells, acts, heads, kind = cars[v]
+                if cells[0] != int(r["横坐标"]) * ny + int(r["纵坐标"]):
+                    errs.append(f"{v} t=0 位置与官方不符")
+                if heads[0] != HEAD_MAP.get(r["初始朝向"].strip().upper(), 0):
+                    errs.append(f"{v} 初始朝向与官方不符")
     T = horizon
     names = list(cars)
 
@@ -250,6 +334,10 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
         errs.append(f"取/放时长不符 {bad_dur} 次")
     if early:
         errs.append(f"到达前取笼 {early} 单")
+    if late:
+        errs.append(f"超过单笼截止时刻 {late} 单")
+    if beyond:
+        errs.append(f"放笼完成超过仿真时长 {beyond} 单")
 
     # 4) 指标
     INF_T = 10 ** 9

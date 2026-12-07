@@ -1,0 +1,168 @@
+# -*- coding: utf-8 -*-
+"""verifier/check_basic 的故障注入回归测试。
+
+运行：python test_verifier.py
+只使用临时目录中的 3x3 小图，不依赖官方数据。
+"""
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from verifier import verify  # noqa: E402
+
+MAP = {
+    "列数": 3, "行数": 3, "障碍物坐标": [],
+    "上料点": [{"编号": "U1", "横坐标": 0, "纵坐标": 0}],
+    "下料点": [{"编号": "D1", "横坐标": 2, "纵坐标": 0}],
+    "发运卡位": [{"编号": "C1", "横坐标": 2, "纵坐标": 1}],
+    "充电位": [], "等候格": [],
+    "运行参数": {"单笼时限(秒)": 1200, "放笼耗时(秒)": 10,
+               "取笼耗时(秒)": {"全向": 16, "差速": 14},
+               "旋转耗时(秒)": {"全向": 5, "差速": 2}},
+}
+TASK_HEADER = ["任务编号", "到达时刻(秒)", "发车时刻(秒)", "上料点", "下料点",
+               "发运卡位", "优先级", "最晚完成时刻(秒)"]
+PLAN_HEADER = ["算例编号", "任务编号", "AGV编号", "开始空驶时刻(秒)",
+               "开始取笼时刻(秒)", "放笼完成时刻(秒)"]
+PATH_HEADER = ["AGV编号", "车型", "起始时刻", "结束时刻", "横坐标", "纵坐标",
+               "动作", "朝向"]
+FLEET_HEADER = ["AGV编号", "车型", "横坐标", "纵坐标", "初始朝向", "初始电量百分比"]
+
+
+class VerifierFaultTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="sf_verify_test_")
+        d = self.tmp.name
+        self.map_p = os.path.join(d, "map.json")
+        self.task_p = os.path.join(d, "task.csv")
+        self.plan_p = os.path.join(d, "plan.csv")
+        self.path_p = os.path.join(d, "paths.csv")
+        self.fleet_p = os.path.join(d, "fleet.csv")
+        with open(self.map_p, "w", encoding="utf-8") as f:
+            json.dump(MAP, f, ensure_ascii=False)
+        self.write_tasks(1000)
+        self.write_plan()
+        self.trace = self.make_trace()
+        self.write_paths(self.trace)
+        self.write_fleet(0, 1, "N")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_csv(self, path, header, rows):
+        with open(path, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(header)
+            w.writerows(rows)
+
+    def write_tasks(self, depart):
+        self.write_csv(self.task_p, TASK_HEADER,
+                       [["T1", 0, depart, "U1", "D1", "C1", "中", ""]])
+
+    def write_plan(self, rows=None):
+        if rows is None:
+            rows = [["T", "T1", "V001", 0, 1, 29]]
+        self.write_csv(self.plan_p, PLAN_HEADER, rows)
+
+    def make_trace(self):
+        """返回逐秒 (x,y,action,head)；t=0..40。"""
+        tr = []
+        for t in range(41):
+            if t == 0:
+                x, y, a = 0, 1, "start"
+            elif t == 1:
+                x, y, a = 0, 0, "move"
+            elif 2 <= t <= 17:
+                x, y, a = 0, 0, "pick"
+            elif t == 18:
+                x, y, a = 1, 0, "move"
+            elif t == 19:
+                x, y, a = 2, 0, "move"
+            elif 20 <= t <= 29:
+                x, y, a = 2, 0, "drop"
+            else:
+                x, y, a = 2, 0, "wait"
+            tr.append((x, y, a, 0))
+        return tr
+
+    def write_paths(self, trace, times=None):
+        rows = []
+        if times is None:
+            times = list(range(len(trace)))
+        for t, (x, y, a, h) in zip(times, trace):
+            rows.append(["V001", "全向", t, t, x, y, a, h])
+        self.write_csv(self.path_p, PATH_HEADER, rows)
+
+    def write_fleet(self, x, y, head):
+        self.write_csv(self.fleet_p, FLEET_HEADER,
+                       [["V001", "全向", x, y, head, 100]])
+
+    def run_verify(self):
+        return verify(self.map_p, self.task_p, self.plan_p, self.path_p,
+                      horizon=40, warm=5, win_end=35,
+                      fleet_path=self.fleet_p, fleet_n=1)
+
+    def assert_has_error(self, needle):
+        rep = self.run_verify()
+        self.assertTrue(rep["errors"], "预期校验失败，但 errors 为空")
+        self.assertTrue(any(needle in e for e in rep["errors"]),
+                        f"未找到 {needle!r}：{rep['errors']}")
+
+    def test_valid_sample_passes(self):
+        rep = self.run_verify()
+        self.assertEqual(rep["errors"], [], rep["errors"])
+        self.assertEqual(rep["served"], 1)
+        self.assertEqual(rep["late"], 0)
+
+    def test_missing_task(self):
+        self.write_plan([])
+        self.assert_has_error("任务缺失")
+
+    def test_duplicate_plan(self):
+        self.write_plan([["T", "T1", "V001", 0, 1, 29],
+                         ["T", "T1", "V001", 0, 1, 29]])
+        self.assert_has_error("任务重复")
+
+    def test_late_task_is_error(self):
+        self.write_tasks(20)       # deadline=20，实际 finish=29
+        self.assert_has_error("超过单笼截止")
+
+    def test_trace_gap_is_error(self):
+        times = [t for t in range(len(self.trace)) if t != 5]
+        trace = [self.trace[t] for t in times]
+        self.write_paths(trace, times)
+        self.assert_has_error("缺口或重叠")
+
+    def test_wrong_initial_cell(self):
+        self.write_fleet(1, 1, "N")
+        self.assert_has_error("t=0 位置")
+
+    def test_overrun_is_error(self):
+        trace = self.trace + [(2, 0, "wait", 0)] * 5  # 到 t=45，超过 horizon=40
+        self.write_paths(trace)
+        self.assert_has_error("超出仿真时长")
+
+    def test_check_basic_unknown_tag_fails(self):
+        script = os.path.abspath(os.path.join(
+            HERE, "..", "分析脚本", "check_basic.py"))
+        p = subprocess.run([sys.executable, script, "--tags",
+                            "M10_3000_999agv_research-not-exist"],
+                           cwd=os.path.dirname(script),
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("缺少 plan/paths", p.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

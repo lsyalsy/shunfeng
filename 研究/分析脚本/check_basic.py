@@ -1,10 +1,9 @@
-﻿# -*- coding: utf-8 -*-
-"""交付前核对：一号的硬要求逐项核验。
+# -*- coding: utf-8 -*-
+"""交付前基础核验：不漏单、不超时、不缺电。
 
-1. 每笼都送到（不漏单）
-2. 不超时（每笼放笼完成 <= min(到达+1200, 发车时刻, 最晚完成)）
-3. 不半路没电（每车累计耗电 < 满电 - 20% 阈值）
-只读导出文件，不复用求解器状态。
+只读导出的 plan/paths 与官方任务、车队；支持 official、research-small、
+research-safe 等标准标签。任何被选中的标签如果不存在、缺文件或检查失败，
+都会计入失败并以非零退出码结束，绝不把“没有检查到”当成通过。
 """
 from __future__ import annotations
 
@@ -14,44 +13,49 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE = os.path.join(HERE, "..", "code")
+CODE = os.path.abspath(os.path.join(HERE, "..", "code"))
 sys.path.insert(0, CODE)
 
-from data_io import (find_base, load_fleet, load_map,        # noqa: E402
-                     load_tasks, resolve_paths)
+from data_io import (find_base, load_fleet, load_map,  # noqa: E402
+                     load_tasks, parse_case_tag, resolve_paths)
 
 OUT = os.path.join(CODE, "output")
-BAT_KWH = 4.0
-BAT_WS = BAT_KWH * 3600.0          # 14400 千瓦秒
-LOW = 0.20                          # 20% 触发回充
+BAT_WS = 4.0 * 3600.0
+LOW = 0.20
 
 
-def check(tag):
-    parts = tag.split("_")
-    mp_name, case, agv = parts[0], parts[1], int(parts[2].replace("agv", ""))
+def check(tag: str, fleet_kind: str = "original") -> bool:
+    parsed = parse_case_tag(tag)
+    if parsed is None:
+        print(f"{tag}\n  ✗ 非标准标签，无法解析地图/强度/车数")
+        return False
+    mp_name, case, agv, variant = parsed
     base = find_base(CODE, mp_name, case)
     mp, tp, fp = resolve_paths(base, mp_name, case)
     sc = load_map(mp)
-    sc = load_fleet(sc, fp, max_n=agv)
+    sc = load_fleet(sc, fp, max_n=agv, fleet_kind=fleet_kind)
     tasks = {t.tid: t for t in load_tasks(sc, tp)}
 
     plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
     path_csv = os.path.join(OUT, f"paths_{tag}.csv")
+    if not os.path.isfile(plan_csv) or not os.path.isfile(path_csv):
+        print(f"{tag}\n  ✗ 缺少 plan/paths：plan={os.path.isfile(plan_csv)} "
+              f"paths={os.path.isfile(path_csv)}")
+        return False
 
-    # 1) 每笼都送到 + 2) 不超时
-    done, late = {}, []
+    done, late, duplicate = {}, [], 0
     with open(plan_csv, encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
             tid = r["任务编号"]
             fin = int(r["放笼完成时刻(秒)"])
+            if tid in done:
+                duplicate += 1
             done[tid] = fin
-            if fin > tasks[tid].deadline:
+            if tid in tasks and fin > tasks[tid].deadline:
                 late.append((tid, fin, tasks[tid].deadline))
     missing = [t for t in tasks if t not in done]
-    dup = len(done) != sum(1 for _ in csv.DictReader(
-        open(plan_csv, encoding="utf-8-sig", newline="")))
+    unknown = [t for t in done if t not in tasks]
 
-    # 3) 不半路没电：逐车累计作业秒数（非 wait 秒 = 耗电千瓦秒）
     work = {}
     with open(path_csv, encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
@@ -61,41 +65,59 @@ def check(tag):
             work[a] = work.get(a, 0) + (int(r["结束时刻"]) - int(r["起始时刻"]) + 1)
     worst_agv = max(work, key=work.get) if work else "-"
     worst_ws = work.get(worst_agv, 0)
-    worst_kwh = worst_ws / 3600.0
     left_pct = (BAT_WS - worst_ws) / BAT_WS
-    safe = left_pct > LOW
+    electric_ok = left_pct > LOW
 
-    print(f"{tag}")
+    ok = (not missing and not late and electric_ok and not duplicate
+          and not unknown)
+    scope = ("官方五档/原始配比" if variant == "official"
+             else f"研究变体 {variant}（非官方档位结论）")
+    print(f"{tag}  [{scope}]")
     print(f"  送达      {len(done)}/{len(tasks)}"
           f"{'  ✓ 不漏单' if not missing else '  ✗ 缺 ' + str(missing[:3])}"
-          f"{'' if not dup else '  (含重复行)'}")
+          f"{'' if not duplicate else f'  ✗ 重复 {duplicate} 行'}"
+          f"{'' if not unknown else f'  ✗ 未知任务 {len(unknown)} 个'}")
     print(f"  超时      {len(late)} 单"
           f"{'  ✓ 全部按时' if not late else '  ✗ ' + str(late[:3])}")
     print(f"  电量      最耗电 {worst_agv} 作业 {worst_ws} 秒"
-          f" = {worst_kwh:.2f} kWh，剩余 {left_pct:.1%}"
-          f"（阈值 {LOW:.0%}）{'  ✓ 不会触发回充' if safe else '  ✗ 会没电'}")
-    print(f"  电量余量  全车队最低剩余 {left_pct:.1%}，"
-          f"按 1 kW 作业功率可再作业 {BAT_WS - worst_ws:.0f} 秒")
-    return not missing and not late and safe and not dup
+          f" = {worst_ws / 3600:.2f} kWh，剩余 {left_pct:.1%}"
+          f"（阈值 {LOW:.0%}）{'  ✓ 高于回充阈值' if electric_ok else '  ✗ 会缺电'}")
+    print(f"  结论      {'通过' if ok else '未通过'}")
+    return ok
 
 
-if __name__ == "__main__":
+def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--tags", default=None,
-                    help="逗号分隔的完整标签，如 M10_3000_153agv；默认检查全部")
-    args = ap.parse_args()
-    only = set(args.tags.split(",")) if args.tags else None
-    ok = True
-    for p in sorted(glob.glob(os.path.join(OUT, "plan_*.csv"))):
-        tag = os.path.basename(p)[len("plan_"):-len(".csv")]
-        parts = tag.split("_")
-        # 跳过 prof、limit 等非正式标签，只处理 地图_强度_车数agv。
-        if len(parts) != 3 or not parts[2].endswith("agv"):
-            continue
-        if only is not None and tag not in only:
-            continue
-        ok &= check(tag)
+                    help="逗号分隔的完整标签，如 M10_3000_153agv_research-small")
+    ap.add_argument("--fleet-kind", default="original",
+                    choices=["original", "omni_first", "all_omni", "all_diff"])
+    args = ap.parse_args(argv)
+
+    if args.tags:
+        tags = [x.strip() for x in args.tags.split(",") if x.strip()]
+    else:
+        tags = []
+        for p in sorted(glob.glob(os.path.join(OUT, "plan_*.csv"))):
+            tag = os.path.basename(p)[len("plan_"):-len(".csv")]
+            if parse_case_tag(tag) is not None:
+                tags.append(tag)
+
+    ok_count = 0
+    for tag in tags:
+        ok_count += int(check(tag, args.fleet_kind))
+    fail_count = len(tags) - ok_count
     print()
     print("=" * 66)
-    print("基础要求（不漏单 / 不超时 / 不缺电）：" + ("全部通过" if ok else "存在未通过项"))
+    print(f"实际检查 {len(tags)} 套：通过 {ok_count}，失败 {fail_count}")
+    if not tags:
+        print("基础要求：未检查任何结果（失败）")
+        return 1
+    print("基础要求（不漏单 / 不超时 / 不缺电）："
+          + ("全部通过" if fail_count == 0 else "存在未通过项"))
+    return 0 if fail_count == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

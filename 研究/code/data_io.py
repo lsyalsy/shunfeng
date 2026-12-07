@@ -80,14 +80,18 @@ def load_map(path: str) -> Scene:
     )
 
 
-def load_fleet(scene: Scene, path: str, max_n: int | None = None,
-               fleet_kind: str = "original") -> Scene:
+def select_fleet_rows(path: str, max_n: int | None = None,
+                      fleet_kind: str = "original") -> list[dict]:
+    """读取车队并应用预先声明的敏感性规则。
+
+    original：官方前 N 台及原始配比；omni_first：只在前 N 台内部把全向车
+    稳定排前；all_omni/all_diff：仅用于单独标识的配比实验。
+    """
     with open(path, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     if max_n:
         rows = rows[:max_n]
         if fleet_kind == "omni_first":
-            # 只在前 N 个编号内部稳定排序，不借用 N 之外的车辆坐标。
             rows = sorted(rows, key=lambda r: 0 if r["车型"].strip() == "全向" else 1)
     if fleet_kind == "all_omni":
         for r in rows:
@@ -95,6 +99,25 @@ def load_fleet(scene: Scene, path: str, max_n: int | None = None,
     elif fleet_kind == "all_diff":
         for r in rows:
             r["车型"] = "差速"
+    return rows
+
+
+def parse_case_tag(tag: str):
+    """解析 M10_3000_200agv、M10_3000_153agv_research-small 等标准标签。
+
+    返回 (map, case, n, variant)；variant 无后缀时为 "official"。
+    非标准实验标签返回 None，调用方不得凭固定下标猜测地图和强度。
+    """
+    import re
+    m = re.fullmatch(r"(M\d+)_(\d+)_(\d+)agv(?:_([A-Za-z0-9-]+))?", tag)
+    if not m:
+        return None
+    return m.group(1), m.group(2), int(m.group(3)), m.group(4) or "official"
+
+
+def load_fleet(scene: Scene, path: str, max_n: int | None = None,
+               fleet_kind: str = "original") -> Scene:
+    rows = select_fleet_rows(path, max_n, fleet_kind)
     scene.agv_id = [r["AGV编号"] for r in rows]
     scene.starts = [(int(r["横坐标"]), int(r["纵坐标"])) for r in rows]
     scene.kinds = [KIND_MAP.get(r["车型"].strip(), "omni") for r in rows]

@@ -90,6 +90,7 @@ def main():
     ap.add_argument("--set", action="append", default=[],
                     metavar="KEY=VALUE", help="覆盖 Planner 参数，可重复")
     args = ap.parse_args()
+    verify_failed = False
 
     base = args.base or find_base(HERE, args.map, args.case)
     mp, tp, fp = resolve_paths(base, args.map, args.case)
@@ -180,7 +181,9 @@ def main():
         print("=" * 78)
     elif not args.no_verify:
         rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
-                     warm=WARM, win_end=WIN_END, limit=args.limit)
+                     warm=WARM, win_end=WIN_END, limit=args.limit,
+                     fleet_path=fp, fleet_kind=args.fleet_kind,
+                     fleet_n=args.agv)
         dep = (120000 * n_omni + 100000 * n_diff) * (SIM_END / 3600.0) / 12000.0
         e_cost = rep["energy_kwh"] * 0.8
         util = rep["work_seconds"] / (SIM_END * max(len(cars), 1))
@@ -229,6 +232,7 @@ def main():
         print(f"总成本              : {e_cost + dep:,.0f} 元")
         print(f"同格冲突 / 对向交换 : {rep['cell_conflicts']} / {rep['edge_conflicts']}")
         if rep["errors"]:
+            verify_failed = True
             print("校验未通过：")
             for e in rep["errors"]:
                 print("   ✗", e)
@@ -254,7 +258,7 @@ def main():
             print("[出图跳过]", e)
 
     print(f"总耗时 {time.perf_counter() - t_all:.1f} s")
-    return 0
+    return 2 if verify_failed else 0
 
 
 if __name__ == "__main__":

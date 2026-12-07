@@ -11,7 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = os.path.join(HERE, "..", "code")
 sys.path.insert(0, CODE)
 
-from data_io import (find_base, load_map, load_tasks, resolve_paths)  # noqa: E402
+from data_io import (find_base, load_map, load_tasks, parse_case_tag,
+                     resolve_paths)  # noqa: E402
 
 OUT = os.path.join(CODE, "output")
 WARM, WIN_END, SIM_END = 600, 4200, 4800
@@ -28,8 +29,10 @@ REF = {
 
 def metrics(plan_csv: str):
     tag = os.path.basename(plan_csv)[len("plan_"):-len(".csv")]
-    parts = tag.split("_")
-    mp_name, case = parts[-3], parts[-2]
+    parsed = parse_case_tag(tag)
+    if parsed is None:
+        raise ValueError(f"非标准结果标签：{tag}")
+    mp_name, case, _, _ = parsed
     key = f"{mp_name}_{case}"
     base = find_base(CODE, mp_name, case)
     mp, tp, _ = resolve_paths(base, mp_name, case)
@@ -57,8 +60,7 @@ def main():
     rows = []
     for p in sorted(glob.glob(os.path.join(OUT, "plan_*.csv"))):
         tag = os.path.basename(p)[len("plan_"):-len(".csv")]
-        parts = tag.split("_")
-        if len(parts) != 3 or not parts[2].endswith("agv"):
+        if parse_case_tag(tag) is None:
             continue
         tag, key, m = metrics(p)
         if key not in REF:
