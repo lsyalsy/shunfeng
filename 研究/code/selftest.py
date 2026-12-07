@@ -14,7 +14,11 @@ from core import Car, Grid
 from data_io import Scene, Task
 from planner import Planner
 from run_real import write_paths, write_plan
-from verifier import verify
+
+try:
+    from verifier import verify
+except ImportError:            # 工程未附带校验器时只跑调度与导出
+    verify = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -89,6 +93,13 @@ def main():
         for t in tasks:
             w.writerow([t.tid, t.arrive, t.depart, t.u_id, t.d_id, t.card,
                         t.priority, "" if t.latest is None else t.latest])
+
+    print(f"调度计划 {plan_csv}")
+    print(f"路径方案 {path_csv}")
+
+    if verify is None:
+        print("提示：本工程未附带 verifier.py，跳过逐秒校验。")
+        return 0
 
     rep = verify(map_json, task_csv, plan_csv, path_csv, horizon=600,
                  warm=100, win_end=500)

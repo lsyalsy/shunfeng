@@ -7,7 +7,7 @@ echo ==============================================
 echo   SFCUP 1.3 AGV - portable package
 echo ==============================================
 echo.
-echo [1/2] self-check (12x8 tiny map, expect "自检通过")
+echo [1/2] self-check (12x8 tiny map)
 python selftest.py
 echo.
 echo [2/2] full case: M10_3000 / 300 AGV
@@ -18,5 +18,4 @@ echo   python run_real.py --case 4500 --agv 400
 echo   python run_real.py --case 6000 --agv 400
 echo   python run_real.py --map M05 --case 4500 --agv 400
 echo   python run_real.py --map M20 --case 4500 --agv 400
-echo   python run_matrix.py
 pause

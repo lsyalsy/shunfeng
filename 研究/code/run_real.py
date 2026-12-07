@@ -18,7 +18,11 @@ import time
 from core import Car, Grid
 from data_io import (find_base, load_fleet, load_map, load_tasks, resolve_paths)
 from planner import Planner
-from verifier import verify
+
+try:
+    from verifier import verify
+except ImportError:            # 工程未附带校验器时只输出求解结果
+    verify = None
 
 SIM_END, WARM, WIN_END = 4800, 600, 4200
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -109,7 +113,9 @@ def main():
     print(f"路径方案            : {path_csv}")
     print("=" * 78)
 
-    if not args.no_verify:
+    if verify is None:
+        print("提示：本工程未附带 verifier.py，只输出调度结果，不做逐秒校验。")
+    elif not args.no_verify:
         rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
                      warm=WARM, win_end=WIN_END, limit=args.limit)
         dep = (120000 * n_omni + 100000 * n_diff) * (SIM_END / 3600.0) / 12000.0
