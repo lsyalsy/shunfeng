@@ -51,7 +51,7 @@ data/正式实验/数据说明.md
 也可以把官方 `赛题1.3配套材料` 放在 `code` 同级目录，程序会自动找到，或用 `--base` 指定：
 
 ```powershell
-python run_real.py --base "D:\官方材料\赛题1.3配套材料" --map M05 --case 4500 --agv 400
+python run_real.py --base "D:\官方材料\赛题1.3配套材料" --map M05 --case 4500 --agv 300
 ```
 
 ## 四、命令行参数
