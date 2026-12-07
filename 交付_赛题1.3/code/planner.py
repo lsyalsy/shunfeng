@@ -227,7 +227,9 @@ class Planner:
     def _free_window(self, cell: Coord, t_from: int, dur: int, me: int) -> int:
         """返回最小的 t >= t_from，使 cell 在 [t, t+dur] 内对本车可用。"""
         t = t_from
-        while True:
+        # 只在仿真时长内找空档。超出后必须停下：退役车会 set_park 到放笼点，
+        # 该格从 horizon 起永久占用，若不设上限就会一直往后扫成死循环。
+        while t <= self.horizon:
             bad = -1
             for k in range(t, t + dur + 1):
                 if self.res.blocked(cell, k, me):
@@ -236,6 +238,7 @@ class Planner:
             if bad < 0:
                 return t
             t = bad + 1
+        return self.horizon + 1
 
     # ---------------------------------------------------------------- 初始归位
     def _reposition(self):
@@ -448,6 +451,8 @@ class Planner:
         tu = tu or self._u_free(task)
         out = []
         for car in self.cars:
+            if car.t >= self.horizon:
+                continue          # 已退役：回程来不及，原地待命到仿真结束
             dd = int(d[car.i])
             if dd >= INF:
                 continue
@@ -455,6 +460,8 @@ class Planner:
                 "全向" if car.kind == "omni" else "差速"])
             turn = 0 if car.kind == "omni" else 4
             arr = max(car.t + dd + turn, tu[ps])
+            if arr > self.horizon:
+                continue          # 取笼开始就已超出仿真时长，必然无法完成
             fin = arr + ps + loaded + ds
             tl = self.tail_cars.get(car.i)
             if tl is not None and task.arrive < tl and fin + 300 > tl:
@@ -564,6 +571,18 @@ class Planner:
         if r is None:
             return self._fail("回程段规划失败")
         occ3, t_home, head3 = r
+        retired = False
+        if t_home > self.horizon:
+            # 回程来不及在仿真结束前走完：把回程截断到 horizon。
+            # 官方《回放练习.py》要求每台车的全部动作都在仿真时长内结束，
+            # 超出 4800 秒的轨迹会被判违规。
+            # 不能改成「原地待命到结束」——那样会用一段超长等待永久占死放笼点，
+            # 让别的车无法在此卡点完成（实测会丢单）。
+            occ3 = [x for x in occ3 if x[0] <= self.horizon]
+            last = occ3[-1] if occ3 else (finish, D, "wait", head2)
+            home, head3 = last[1], last[3]
+            t_home = self.horizon
+            retired = True
 
         # 全部规划成功才提交（等待段一并提交，保证段间移动边也登记）
         all_occ = []
@@ -573,7 +592,11 @@ class Planner:
         all_occ += occ1 + pick_occ + occ2 + drop_occ + occ3
         self.commit(car, all_occ, prev=(car.t, start))
         car.pos, car.t, car.head = home, t_home, head3
-        self.res.set_park(home, car.i, t_home)
+        if retired:
+            # 车停在回程途中，不再回停车格：释放原停车格，也不做无限期占位
+            self.res.clear_park(car.home, car.i)
+        else:
+            self.res.set_park(home, car.i, t_home)
         self._pos[car.i, 0] = home[0]
         self._pos[car.i, 1] = home[1]
         car.jobs += 1

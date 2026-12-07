@@ -26,8 +26,12 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 
-def load_paths(path, ny, horizon):
-    """返回 {agv: (cells, acts, heads, kind)}，逐秒展开到 horizon。"""
+def load_paths(path, ny, horizon, overrun=None):
+    """返回 {agv: (cells, acts, heads, kind)}，逐秒展开到 horizon。
+
+    overrun 给定时，把结束时刻超出 horizon 的车记进 {agv: 最晚时刻}，
+    供调用方判定「全部动作必须在仿真时长内结束」。
+    """
     cars = {}
     for r in read_csv(path):
         v = r["AGV编号"]
@@ -35,6 +39,8 @@ def load_paths(path, ny, horizon):
         ci = int(r["横坐标"]) * ny + int(r["纵坐标"])
         a = ACT[r["动作"]]
         h = int(r["朝向"])
+        if overrun is not None and t1 > horizon:
+            overrun[v] = max(overrun.get(v, 0), t1)
         d = cars.get(v)
         if d is None:
             kind = "diff" if r["车型"] == "差速" else "omni"
@@ -96,7 +102,11 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
     if seen - set(tasks):
         errs.append(f"计划出现未知任务 {len(seen - set(tasks))} 个")
 
-    cars = load_paths(path_path, ny, horizon)
+    over = {}
+    cars = load_paths(path_path, ny, horizon, over)
+    if over:
+        errs.append(f"轨迹超出仿真时长：{len(over)} 台车，"
+                    f"最晚到 {max(over.values())} 秒（上限 {horizon}）")
     T = horizon
     names = list(cars)
 
