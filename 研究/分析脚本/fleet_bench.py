@@ -64,7 +64,8 @@ def main():
         log = os.path.join(RUNS, f"{args.label}_{name}_N{agv}.log")
         cmd = [sys.executable, "-u", "run_real.py", "--map", mp,
                "--case", case, "--agv", str(agv),
-               "--fleet-kind", args.fleet_kind, "--json", js]
+               "--fleet-kind", args.fleet_kind,
+               "--tag", f"{args.label}_{name}_N{agv}", "--json", js]
         for item in args.set:
             cmd += ["--set", item]
         with open(log, "w", encoding="utf-8") as lf:

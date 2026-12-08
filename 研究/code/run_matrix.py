@@ -127,6 +127,11 @@ def judge(mp, case, d):
 def run_one(mp, case, n, variant, overrides, timeout):
     os.makedirs(RUNS, exist_ok=True)
     name = f"{mp}_{case}_{n}agv_{variant}"
+    if overrides:
+        suffix = "-".join(f"{k}{v}" for k, v in sorted(overrides.items())
+                          if not k.startswith("__"))
+        if suffix:
+            name += f"_{suffix}"
     js = os.path.join(OUT, f"metrics_{name}.json")
     log = os.path.join(RUNS, f"{name}.log")
     if os.path.exists(js):
@@ -241,6 +246,8 @@ def main():
     ap.add_argument("--base", default=None, help="传给 run_real 的数据目录")
     ap.add_argument("--timeout", type=float, default=900,
                     help="单配置超时秒数，默认 900")
+    ap.add_argument("--set", action="append", default=[],
+                    help="覆盖所有配置的 Planner 参数，可重复，如 home_bonus=10")
     ap.add_argument("--resume", action="store_true",
                     help="跳过扫描表中已有 pass/fail 且 JSON 仍存在的配置")
     ap.add_argument("--fleet", default="official",
@@ -261,8 +268,12 @@ def main():
 
     variant = {"small": "research-small", "safe": "research-safe"}.get(
         args.fleet, args.fleet)
+    common_overrides = {}
+    for item in args.set or []:
+        key, _, raw = item.partition("=")
+        common_overrides[key] = raw
     if variant == "official":
-        jobs = [(m, c, n, {}) for m, c in selected
+        jobs = [(m, c, n, dict(common_overrides)) for m, c in selected
                 for n in ([args.agv] if args.agv else OFFICIAL_NS)]
     else:
         source = (FLEET_RESEARCH_SMALL if variant == "research-small"
@@ -271,6 +282,10 @@ def main():
 
     scan_path = os.path.join(OUT, f"官方档位扫描_{variant}.csv")
     matrix_path = os.path.join(OUT, f"实验矩阵_{variant}.csv")
+    if common_overrides:
+        stamp = "params-" + "-".join(f"{k}{v}" for k, v in common_overrides.items())
+        scan_path = os.path.join(OUT, f"官方档位扫描_{variant}_{stamp}.csv")
+        matrix_path = os.path.join(OUT, f"实验矩阵_{variant}_{stamp}.csv")
 
     def save_progress():
         write_csv(scan_path, SCAN_COLS, scan_rows)

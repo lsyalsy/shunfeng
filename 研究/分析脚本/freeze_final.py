@@ -1,0 +1,142 @@
+# -*- coding: utf-8 -*-
+"""串行冻结五套官方最小档，记录峰值内存、日志和退出码。
+
+用法：python freeze_final.py [--repeat M10_3000]
+结果写入 研究/最终冻结/，plan/paths 使用 final_ 前缀，避免覆盖实验文件。
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import csv
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RES = os.path.abspath(os.path.join(HERE, ".."))
+CODE = os.path.join(RES, "code")
+OUT = os.path.join(CODE, "output")
+DEST = os.path.join(RES, "最终冻结")
+PY = sys.executable
+CASES = [("M10", "3000", 200), ("M10", "4500", 300),
+         ("M10", "6000", 400), ("M05", "4500", 300),
+         ("M20", "4500", 300)]
+
+
+def peak_mem(pid):
+    class PMC(ctypes.Structure):
+        _fields_ = [("cb", ctypes.c_ulong), ("PageFaultCount", ctypes.c_ulong),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t)]
+    h = ctypes.windll.kernel32.OpenProcess(0x0410, False, pid)
+    if not h:
+        return 0.0
+    try:
+        c = PMC()
+        c.cb = ctypes.sizeof(c)
+        if ctypes.windll.psapi.GetProcessMemoryInfo(h, c, c.cb):
+            # 返回结构同时含峰值与当前工作集；取较大者。
+            return max(c.PeakWorkingSetSize, c.WorkingSetSize) / 1048576
+        return 0.0
+    finally:
+        ctypes.windll.kernel32.CloseHandle(h)
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(8 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repeat", default=None, help="额外复跑一个算例，如 M10_3000")
+    args = ap.parse_args()
+    os.makedirs(DEST, exist_ok=True)
+    rows = []
+    jobs = list(CASES)
+    if args.repeat:
+        for job in CASES:
+            if f"{job[0]}_{job[1]}" == args.repeat:
+                jobs.append(job)
+    for idx, (mp, case, n) in enumerate(jobs, 1):
+        name = f"{mp}_{case}_{n}agv_final"
+        js = os.path.join(DEST, f"metrics_{name}.json")
+        log = os.path.join(DEST, f"{name}.log")
+        cmd = [PY, "-u", "run_real.py", "--map", mp, "--case", case,
+               "--agv", str(n), "--tag", name, "--json", js]
+        env = dict(os.environ, PYTHONHASHSEED="0")
+        print(f"[{idx}/{len(jobs)}] {name}", flush=True)
+        t0 = time.perf_counter()
+        with open(log, "w", encoding="utf-8") as lf:
+            p = subprocess.Popen(cmd, cwd=CODE, stdout=lf,
+                                 stderr=subprocess.STDOUT, env=env)
+            peak = 0.0
+            while p.poll() is None:
+                # GetProcessMemoryInfo 的 PeakWorkingSetSize 在进程退出后
+                # 不能再读取；运行期间同时记录当前工作集最大值。
+                peak = max(peak, peak_mem(p.pid))
+                try:
+                    import psutil  # 可选；没有时用 ctypes 当前工作集
+                    rss = psutil.Process(p.pid).memory_info().rss / 1048576
+                    peak = max(peak, rss)
+                except Exception:
+                    pass
+                time.sleep(0.25)
+            rc = p.wait()
+        wall = time.perf_counter() - t0
+        if not os.path.exists(js):
+            print(f"  进程失败 rc={rc}，见 {log}", flush=True)
+            rows.append(dict(case=f"{mp}_{case}", N=n, status="error", rc=rc,
+                             wall_s=wall, peak_mb=peak))
+            continue
+        d = json.load(open(js, encoding="utf-8"))
+        status = "pass" if rc == 0 and not d.get("errors") and d["late"] == 0 \
+            and d["served"] == d["tasks"] and d["cell_conflicts"] == 0 \
+            and d["edge_conflicts"] == 0 else "fail"
+        row = dict(case=f"{mp}_{case}", N=n, status=status, rc=rc,
+                   wall_s=round(wall, 2), solve_s=round(d["solve_s"], 2),
+                   peak_mb=round(peak, 1), window=d["window"],
+                   backlog_begin=d["backlog_begin"], backlog_end=d["backlog_end"],
+                   backlog_final=d["backlog_final"], served=d["served"],
+                   tasks=d["tasks"], late=d["late"],
+                   single=d.get("max_single_cage"), last=d["last_finish"],
+                   distance=d["distance"], cost=round(d["total_cost"], 2),
+                   step_mean=round(d["step_mean_ms"], 2),
+                   step_max=round(d["step_max_ms"], 2),
+                   attempt_mean=round(d.get("attempt_mean_ms", 0), 2),
+                   attempt_max=round(d.get("attempt_max_ms", 0), 2),
+                   attempt_p95=round(d.get("attempt_p95_ms", 0), 2),
+                   local_cache_mb=d.get("local_cache_mb", 0),
+                   log=os.path.relpath(log, RES))
+        for kind in ("plan", "paths"):
+            pth = os.path.join(OUT, f"{kind}_{name}.csv")
+            row[f"{kind}_sha256"] = sha(pth) if os.path.exists(pth) else ""
+            row[f"{kind}_bytes"] = os.path.getsize(pth) if os.path.exists(pth) else 0
+        rows.append(row)
+        print(f"  {status} solve={row['solve_s']}s peak={row['peak_mb']}MB "
+              f"window={row['window']} late={row['late']} "
+              f"stepmax={row['step_max']} attemptmax={row['attempt_max']}", flush=True)
+        with open(os.path.join(DEST, "冻结记录.csv"), "w",
+                  encoding="utf-8-sig", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[-1]),
+                               lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+    return 0 if all(r["status"] == "pass" for r in rows) else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

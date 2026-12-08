@@ -1,0 +1,5 @@
+M10_3000_200agv_final: served=3695/3695 window=3002 late=0 last=4743 dist=459589 cell=0 edge=0 errors=[]
+M10_4500_300agv_final: served=5195/5195 window=4501 late=0 last=4760 dist=710553 cell=0 edge=0 errors=[]
+M10_6000_400agv_final: served=6695/6695 window=6001 late=0 last=4762 dist=944855 cell=0 edge=0 errors=[]
+M05_4500_300agv_final: served=5195/5195 window=4501 late=0 last=4731 dist=638514 cell=0 edge=0 errors=[]
+M20_4500_300agv_final: served=5195/5195 window=4503 late=0 last=4755 dist=811703 cell=0 edge=0 errors=[]

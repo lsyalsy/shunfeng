@@ -1,0 +1,55 @@
+{
+  "fleet": "official",
+  "selection": [
+    {
+      "case": "M10_3000",
+      "N": 200,
+      "tag": "M10_3000_200agv_final",
+      "status": "pass",
+      "scope": "官方测试档位/原始配比",
+      "metrics": "最终冻结/metrics_M10_3000_200agv_final.json",
+      "plan": "code/output/plan_M10_3000_200agv_final.csv",
+      "paths": "code/output/paths_M10_3000_200agv_final.csv"
+    },
+    {
+      "case": "M10_4500",
+      "N": 300,
+      "tag": "M10_4500_300agv_final",
+      "status": "pass",
+      "scope": "官方测试档位/原始配比",
+      "metrics": "最终冻结/metrics_M10_4500_300agv_final.json",
+      "plan": "code/output/plan_M10_4500_300agv_final.csv",
+      "paths": "code/output/paths_M10_4500_300agv_final.csv"
+    },
+    {
+      "case": "M10_6000",
+      "N": 400,
+      "tag": "M10_6000_400agv_final",
+      "status": "pass",
+      "scope": "官方测试档位/原始配比",
+      "metrics": "最终冻结/metrics_M10_6000_400agv_final.json",
+      "plan": "code/output/plan_M10_6000_400agv_final.csv",
+      "paths": "code/output/paths_M10_6000_400agv_final.csv"
+    },
+    {
+      "case": "M05_4500",
+      "N": 300,
+      "tag": "M05_4500_300agv_final",
+      "status": "pass",
+      "scope": "官方测试档位/原始配比",
+      "metrics": "最终冻结/metrics_M05_4500_300agv_final.json",
+      "plan": "code/output/plan_M05_4500_300agv_final.csv",
+      "paths": "code/output/paths_M05_4500_300agv_final.csv"
+    },
+    {
+      "case": "M20_4500",
+      "N": 300,
+      "tag": "M20_4500_300agv_final",
+      "status": "pass",
+      "scope": "官方测试档位/原始配比",
+      "metrics": "最终冻结/metrics_M20_4500_300agv_final.json",
+      "plan": "code/output/plan_M20_4500_300agv_final.csv",
+      "paths": "code/output/paths_M20_4500_300agv_final.csv"
+    }
+  ]
+}
