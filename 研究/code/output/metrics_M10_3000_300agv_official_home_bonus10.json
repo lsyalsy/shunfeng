@@ -1,0 +1,277 @@
+{
+ "tasks": 3695,
+ "planned": 3695,
+ "served": 3695,
+ "window": 3002,
+ "warm": 358,
+ "tail": 335,
+ "throughput": 3002.0,
+ "backlog_begin": 37,
+ "backlog_end": 35,
+ "backlog_final": 0,
+ "on_time": 3695,
+ "on_time_rate": 1.0,
+ "late": 0,
+ "beyond_horizon": 0,
+ "last_finish": 4715,
+ "distance": 449101,
+ "work_seconds": 558221,
+ "energy_kwh": 155.0613888888889,
+ "blocked_cells": 6000,
+ "cell_conflicts": 0,
+ "edge_conflicts": 0,
+ "errors": [],
+ "map": "M10",
+ "case": "3000",
+ "agv": 300,
+ "omni": 225,
+ "diff": 75,
+ "solve_s": 16.79762369999662,
+ "bfs": 10160,
+ "bfs_s": 1.3373371981142554,
+ "astar": 0,
+ "astar_s": 0.0,
+ "local_cache_hits": 77383,
+ "local_cache_miss": 9312,
+ "local_cache_evictions": 0,
+ "local_cache_mb": 10.4,
+ "path_cache_evictions": 0,
+ "path_cache_hits": 29108,
+ "field_cache_hits": 0,
+ "attempt_mean_ms": 0.5942581685468026,
+ "attempt_max_ms": 63.93219999154098,
+ "attempt_p95_ms": 1.3467000098899007,
+ "max_single_cage": 268.0,
+ "step_mean_ms": 4.272111880823627,
+ "step_max_ms": 107.80379999778233,
+ "depreciation": 3833.3333333333335,
+ "electricity": 124.04911111111113,
+ "total_cost": 3957.3824444444444,
+ "utilization": 0.38765347222222224,
+ "plan_csv": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\plan_M10_3000_300agv_official_home_bonus10.csv",
+ "path_csv": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\paths_M10_3000_300agv_official_home_bonus10.csv",
+ "fail_reasons": {
+  "空驶段规划失败": 13637,
+  "回程段规划失败": 44,
+  "载货段规划失败": 6431,
+  "超时": 10
+ },
+ "stage_stats": {
+  "empty_ok": 10180,
+  "loaded_ok": 3739,
+  "return_ok": 3695,
+  "empty_fail": 13637,
+  "return_fail": 44,
+  "loaded_fail": 6431
+ },
+ "stage_time": {
+  "empty_ok": 1.086,
+  "loaded_ok": 0.514,
+  "return_ok": 0.712,
+  "empty_fail": 4.73,
+  "return_fail": 0.037,
+  "loaded_fail": 1.86
+ },
+ "slow_steps": [
+  {
+   "task": "T01857",
+   "round": 0,
+   "ms": 107.8,
+   "t_arrive": 2340.0,
+   "candidates": 185,
+   "attempts": 71,
+   "hit": true
+  },
+  {
+   "task": "T01933",
+   "round": 0,
+   "ms": 100.41,
+   "t_arrive": 2460.0,
+   "candidates": 165,
+   "attempts": 100,
+   "hit": true
+  },
+  {
+   "task": "T02122",
+   "round": 0,
+   "ms": 90.66,
+   "t_arrive": 2640.0,
+   "candidates": 198,
+   "attempts": 99,
+   "hit": true
+  },
+  {
+   "task": "T01470",
+   "round": 0,
+   "ms": 88.69,
+   "t_arrive": 1920.0,
+   "candidates": 185,
+   "attempts": 119,
+   "hit": true
+  },
+  {
+   "task": "T03495",
+   "round": 0,
+   "ms": 87.12,
+   "t_arrive": 4320.0,
+   "candidates": 190,
+   "attempts": 101,
+   "hit": true
+  },
+  {
+   "task": "T03533",
+   "round": 0,
+   "ms": 86.27,
+   "t_arrive": 4380.0,
+   "candidates": 170,
+   "attempts": 90,
+   "hit": true
+  },
+  {
+   "task": "T01107",
+   "round": 0,
+   "ms": 84.23,
+   "t_arrive": 1500.0,
+   "candidates": 157,
+   "attempts": 97,
+   "hit": true
+  },
+  {
+   "task": "T03014",
+   "round": 0,
+   "ms": 77.61,
+   "t_arrive": 3720.0,
+   "candidates": 211,
+   "attempts": 98,
+   "hit": true
+  },
+  {
+   "task": "T00731",
+   "round": 0,
+   "ms": 74.13,
+   "t_arrive": 1020.0,
+   "candidates": 185,
+   "attempts": 102,
+   "hit": true
+  },
+  {
+   "task": "T00333",
+   "round": 0,
+   "ms": 71.8,
+   "t_arrive": 480.0,
+   "candidates": 191,
+   "attempts": 91,
+   "hit": true
+  },
+  {
+   "task": "T00483",
+   "round": 0,
+   "ms": 70.5,
+   "t_arrive": 720.0,
+   "candidates": 217,
+   "attempts": 112,
+   "hit": true
+  },
+  {
+   "task": "T02071",
+   "round": 0,
+   "ms": 64.28,
+   "t_arrive": 2580.0,
+   "candidates": 151,
+   "attempts": 108,
+   "hit": true
+  },
+  {
+   "task": "T01402",
+   "round": 0,
+   "ms": 63.4,
+   "t_arrive": 1800.0,
+   "candidates": 177,
+   "attempts": 82,
+   "hit": true
+  },
+  {
+   "task": "T00851",
+   "round": 0,
+   "ms": 56.88,
+   "t_arrive": 1140.0,
+   "candidates": 164,
+   "attempts": 73,
+   "hit": true
+  },
+  {
+   "task": "T01343",
+   "round": 0,
+   "ms": 56.59,
+   "t_arrive": 1740.0,
+   "candidates": 178,
+   "attempts": 65,
+   "hit": true
+  },
+  {
+   "task": "T00408",
+   "round": 0,
+   "ms": 54.63,
+   "t_arrive": 660.0,
+   "candidates": 221,
+   "attempts": 40,
+   "hit": true
+  },
+  {
+   "task": "T02841",
+   "round": 0,
+   "ms": 54.28,
+   "t_arrive": 3480.0,
+   "candidates": 173,
+   "attempts": 86,
+   "hit": true
+  },
+  {
+   "task": "T00100",
+   "round": 0,
+   "ms": 53.18,
+   "t_arrive": 180.0,
+   "candidates": 161,
+   "attempts": 79,
+   "hit": true
+  },
+  {
+   "task": "T02562",
+   "round": 0,
+   "ms": 51.46,
+   "t_arrive": 3180.0,
+   "candidates": 189,
+   "attempts": 64,
+   "hit": true
+  },
+  {
+   "task": "T00971",
+   "round": 0,
+   "ms": 51.21,
+   "t_arrive": 1320.0,
+   "candidates": 147,
+   "attempts": 65,
+   "hit": true
+  },
+  {
+   "task": "T03654",
+   "round": 0,
+   "ms": 50.62,
+   "t_arrive": 4560.0,
+   "candidates": 199,
+   "attempts": 67,
+   "hit": true
+  },
+  {
+   "task": "T00868",
+   "round": 0,
+   "ms": 50.39,
+   "t_arrive": 1200.0,
+   "candidates": 209,
+   "attempts": 76,
+   "hit": true
+  }
+ ],
+ "failure_trace": {},
+ "task_trace": {}
+}
