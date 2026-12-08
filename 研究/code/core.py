@@ -391,6 +391,10 @@ class Reservation:
         self.occ: dict = {}        # cell -> bytearray，下标为时刻
         self.park: dict = {}       # cell -> (车号, 起始时刻)，占 [起始, ∞)
         self.edges: set = set()    # (from, to, 出发时刻)
+        # 按车记录占用区间，供原子校验排除本车旧段和局部重排撤销使用。
+        # 区间与 occ 同步增加，不随查询膨胀为逐秒 Python 对象。
+        self.car_intervals: dict[int, list[tuple]] = {}
+        self.interval_index: dict[Coord, list[tuple]] = {}
 
     def _row(self, cell: Coord):
         row = self.occ.get(cell)
@@ -431,7 +435,7 @@ class Reservation:
         """a->b 出发于 t 时刻；若已有车 b->a 出发于 t 则对向冲突。"""
         return (b, a, t) in self.edges
 
-    def add(self, occ: list, prev=None):
+    def add(self, occ: list, prev=None, me: int | None = None):
         """登记一段逐秒占用；prev=(时刻, 格) 用于补上与上一段之间的移动边。"""
         i = 0
         n = len(occ)
@@ -442,6 +446,11 @@ class Reservation:
             while (j < n and occ[j][1] == c
                    and occ[j][0] == occ[j - 1][0] + 1):
                 j += 1
+            if me is not None:
+                interval = (t, occ[j - 1][0], me)
+                self.car_intervals.setdefault(me, []).append(
+                    (t, occ[j - 1][0], c))
+                self.interval_index.setdefault(c, []).append(interval)
             row = self._row(c)
             t1 = occ[j - 1][0]
             if t < 0 or t1 > self.horizon:
@@ -468,6 +477,27 @@ class Reservation:
         p = self.park.get(cell)
         if p is not None and p[0] == me:
             del self.park[cell]
+
+    def rebuild_index(self):
+        """从 car_intervals 重建格→区间索引（回滚/撤销后使用）。"""
+        self.interval_index = {}
+        for me, intervals in self.car_intervals.items():
+            for t0, t1, cell in intervals:
+                self.interval_index.setdefault(cell, []).append((t0, t1, me))
+
+    def remove_car_intervals(self, me: int, keep: int = 0):
+        """删除某车第 keep 个之后的占用区间，并重建 occ/索引。
+
+        局部任务链修复只撤销少量车辆；为保持 bytearray 与区间一致，
+        直接从剩余区间重建 occ 和 edges 由 Planner 负责。
+        """
+        intervals = self.car_intervals.get(me, [])
+        kept = intervals[:keep]
+        if len(kept) == len(intervals):
+            return False
+        self.car_intervals[me] = kept
+        self.rebuild_index()
+        return True
 
 
 class Car:

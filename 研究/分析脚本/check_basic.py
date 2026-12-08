@@ -35,18 +35,18 @@ def check(tag: str, fleet_kind: str = "original") -> bool:
     if not legal:
         print(f"{tag}\n  ✗ {scope}")
         return False
-    base = find_base(CODE, mp_name, case)
-    mp, tp, fp = resolve_paths(base, mp_name, case)
-    sc = load_map(mp)
-    sc = load_fleet(sc, fp, max_n=agv, fleet_kind=fleet_kind)
-    tasks = {t.tid: t for t in load_tasks(sc, tp)}
-
     plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
     path_csv = os.path.join(OUT, f"paths_{tag}.csv")
     if not os.path.isfile(plan_csv) or not os.path.isfile(path_csv):
         print(f"{tag}\n  ✗ 缺少 plan/paths：plan={os.path.isfile(plan_csv)} "
               f"paths={os.path.isfile(path_csv)}")
         return False
+
+    base = find_base(CODE, mp_name, case)
+    mp, tp, fp = resolve_paths(base, mp_name, case)
+    sc = load_map(mp)
+    sc = load_fleet(sc, fp, max_n=agv, fleet_kind=fleet_kind)
+    tasks = {t.tid: t for t in load_tasks(sc, tp)}
 
     done, late, duplicate = {}, [], 0
     with open(plan_csv, encoding="utf-8-sig", newline="") as f:

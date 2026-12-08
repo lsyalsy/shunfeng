@@ -20,7 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from verifier import verify  # noqa: E402
 from core import Grid  # noqa: E402
-from data_io import parse_case_tag, validate_case_tag  # noqa: E402
+from data_io import (parse_case_tag, validate_case_tag, Task,  # noqa: E402
+                     load_tasks)
 
 MAP = {
     "列数": 3, "行数": 3, "障碍物坐标": [],
@@ -259,6 +260,28 @@ class ReleaseGateTests(unittest.TestCase):
                            errors="replace")
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("window", p.stdout)
+
+
+class StrictInputTests(unittest.TestCase):
+    def test_unknown_point_does_not_silently_drop_task(self):
+        import tempfile
+        from data_io import Scene
+        sc = Scene(name="X", nx=3, ny=3, blocked=[], upoints={"U1": (0, 0)},
+                   dpoints={"D1": (2, 0)}, cards={}, chargers=[], waits=[],
+                   params={"单笼时限(秒)": 1200})
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "tasks.csv")
+            with open(p, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(TASK_HEADER)
+                w.writerow(["T1", 0, 200, "U1", "MISSING", "C1", "中", ""])
+            with self.assertRaises(ValueError):
+                load_tasks(sc, p)
+
+    def test_deadline_uses_map_time_limit(self):
+        t = Task("T", 10, 500, (0, 0), (1, 1), "", "", "中", None)
+        t.horizon_limit = 300
+        self.assertEqual(t.deadline, 310)
 
 
 class CacheWindowTests(unittest.TestCase):

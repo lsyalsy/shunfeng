@@ -51,10 +51,13 @@ class Task:
     u_id: str = ""
     d_id: str = ""
 
+    # 由 load_tasks 按地图“单笼时限(秒)”设置；未设置时兼容正式规则 1200。
+    horizon_limit: float = 1200.0
+
     @property
     def deadline(self) -> float:
-        """单笼截止 = min(到达+1200, 发车时刻, 非空最晚完成时刻)。"""
-        c = [self.arrive + 1200.0, self.depart]
+        """单笼截止 = min(到达+地图时限, 发车时刻, 非空最晚完成时刻)。"""
+        c = [self.arrive + float(self.horizon_limit), self.depart]
         if self.latest is not None:
             c.append(self.latest)
         return min(c)
@@ -171,30 +174,58 @@ def load_fleet(scene: Scene, path: str, max_n: int | None = None,
     scene.kinds = [KIND_MAP.get(r["车型"].strip(), "omni") for r in rows]
     scene.headings = [HEAD_MAP.get(r["初始朝向"].strip().upper(), 0) for r in rows]
     scene.soc0 = [float(r["初始电量百分比"]) / 100.0 for r in rows]
+    if not rows:
+        raise ValueError(f"车队文件没有可用车辆：{path}（请求 N={max_n}）")
+    if max_n and len(rows) < max_n:
+        raise ValueError(f"请求 {max_n} 台车，但车队文件只有 {len(rows)} 台")
     return scene
 
 
-def load_tasks(scene: Scene, path: str, limit: int | None = None) -> list[Task]:
+def load_tasks(scene: Scene, path: str, limit: int | None = None,
+               strict: bool = True) -> list[Task]:
+    """读取任务。strict 时任何未知 U/D、缺字段或非法时刻都直接报错。
+
+    静默跳过未知点位会让输入任务总数变小，并把“少跑单”误报成全部完成，
+    因此正式运行默认严格；只有明确做局部诊断时才允许 strict=False。
+    """
     out: list[Task] = []
+    skipped = []
     with open(path, encoding="utf-8-sig", newline="") as f:
-        for r in csv.DictReader(f):
+        for line_no, r in enumerate(csv.DictReader(f), 2):
             try:
                 pick = scene.upoints[r["上料点"]]
                 drop = scene.dpoints[r["下料点"]]
-            except KeyError:
+            except KeyError as exc:
+                if strict:
+                    raise ValueError(
+                        f"任务文件第 {line_no} 行引用未知点位 {exc}；"
+                        "请检查地图与任务是否配套，禁止静默丢单") from exc
+                skipped.append(line_no)
+                continue
+            try:
+                arrive = float(r["到达时刻(秒)"])
+                depart = float(r["发车时刻(秒)"])
+                if arrive < 0 or depart < arrive:
+                    raise ValueError("到达/发车时刻非法")
+            except (KeyError, TypeError, ValueError) as exc:
+                if strict:
+                    raise ValueError(f"任务文件第 {line_no} 行时刻非法：{exc}") from exc
+                skipped.append(line_no)
                 continue
             latest = (r.get("最晚完成时刻(秒)") or "").strip()
-            out.append(Task(
+            task = Task(
                 tid=r["任务编号"],
-                arrive=float(r["到达时刻(秒)"]),
-                depart=float(r["发车时刻(秒)"]),
+                arrive=arrive,
+                depart=depart,
                 pick=pick, drop=drop,
                 card=r.get("发运卡位", ""),
                 flow=r.get("流向编号", ""),
                 priority=r.get("优先级", "中"),
                 latest=float(latest) if latest else None,
                 u_id=r["上料点"], d_id=r["下料点"],
-            ))
+            )
+            task.horizon_limit = float(scene.params.get("单笼时限(秒)", 1200))
+            out.append(task)
             if limit and len(out) >= limit:
                 break
     return out

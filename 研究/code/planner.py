@@ -38,6 +38,9 @@ class Planner:
                  order: str = "arrive", tail_guard: int = 300,
                  single_hard: bool = False, detour_radius: int = 6,
                  wait_empty: int = 60, wait_loaded: int = 90,
+                 allow_late_fallback: bool = False,
+                 repair_rounds: int = 3,
+                 spacetime_fallback: bool = False,
                  wait_return: int = 180, order_window: int = 300,
                  parking: str = "count", trace_failures: bool = False,
                  near_radius: int = 8, near_max: int = 10,
@@ -74,6 +77,9 @@ class Planner:
         self.wait_empty = wait_empty
         self.wait_loaded = wait_loaded
         self.wait_return = wait_return
+        self.allow_late_fallback = allow_late_fallback
+        self.repair_rounds = max(0, repair_rounds)
+        self.spacetime_fallback = spacetime_fallback
         self.order_window = order_window
         self.parking_mode = parking
         self.trace_failures = trace_failures
@@ -107,6 +113,8 @@ class Planner:
         self.Ucells = set(scene.upoints.values())
         self._legfail: dict = {}
         self.plan_rows: list = []
+        # 每单提交后的车辆/预约检查点，供局部任务链撤销。键为 tid。
+        self.task_checkpoints: dict[str, dict] = {}
         self.step_ms: list = []
         self.unserved: list = []
         self.fail_reasons: dict = {}
@@ -114,6 +122,7 @@ class Planner:
         self.stage_time: dict = {}
         self.allow_late = False
         self._park: frozenset = frozenset()
+        self._static_park: frozenset = frozenset()
         self.tail_cars: dict = {}
         self._tmin: dict = {}
         self._must: dict = {}
@@ -122,6 +131,18 @@ class Planner:
     def _fail(self, why: str):
         self.fail_reasons[why] = self.fail_reasons.get(why, 0) + 1
         return False
+
+    @staticmethod
+    def _priority_rank(task) -> int:
+        """数值 1 最高；中文高/中/低同样映射到 0/1/2。未知值按普通级。"""
+        value = str(getattr(task, "priority", "中")).strip()
+        if value in ("1", "高", "H", "high", "HIGH"):
+            return 0
+        if value in ("2", "中", "M", "medium", "MEDIUM"):
+            return 1
+        if value in ("3", "低", "L", "low", "LOW"):
+            return 2
+        return 1
 
     def _stage(self, name: str, seconds: float = 0.0):
         self.stage_stats[name] = self.stage_stats.get(name, 0) + 1
@@ -136,7 +157,13 @@ class Planner:
         for c in set(t.pick for t in self.tasks):
             self.fU[c] = self.g.field(c)
         for c in set(t.drop for t in self.tasks):
-            self.fD[c] = self.g.field(c, park)     # 载货段绕开停车带
+            # 距离场只把“初始确有车辆停放”的车位作为静态障碍。空车位是否
+            # 可走由逐秒预约决定，不能把全部规划车位在整个时域永久封死。
+            # home 只是车辆当前的停放点，不是永久道路障碍。实际占用由
+            # Reservation 的逐秒 occ/park 管理；静态距离场若绕开全部 home，
+            # 会在车辆离开后仍无故缩小路网，窄通道场景尤其容易改道耗尽。
+            self._static_park = frozenset()
+            self.fD[c] = self.g.field(c, self._static_park)
         ds = int(self.rt["放笼耗时(秒)"])
         psd = int(self.rt["取笼耗时(秒)"]["差速"])
         fixed = 0
@@ -414,9 +441,9 @@ class Planner:
         return out[:self.near_max]
 
     # ------------------------------------------------------------------ 轨迹段
-    def plan_leg(self, start: Coord, head: int, kind: str, me: int,
-                 target: Coord, path_fn, t0: int, hold: int = 0,
-                 max_wait: int | None = None):
+    def _plan_leg_greedy(self, start: Coord, head: int, kind: str, me: int,
+                         target: Coord, path_fn, t0: int, hold: int = 0,
+                         max_wait: int | None = None):
         """沿 path_fn(当前格, avoid) 给出的路径行走，遇阻等待、超时改道。
 
         hold 表示到达 target 后还要在该格连续占用多少秒（取笼/放笼），
@@ -551,8 +578,161 @@ class Planner:
             i += 1
         return occ, t, head
 
-    def commit(self, car: Car, occ: list, prev=None):
-        self.res.add([(t, c) for t, c, _, _ in occ], prev)
+    def plan_leg(self, start: Coord, head: int, kind: str, me: int,
+                 target: Coord, path_fn, t0: int, hold: int = 0,
+                 max_wait: int | None = None):
+        """先跑快速贪心；失败时用完整时空 A* 兜底。
+
+        两种方法使用同一 Reservation 约束。A* 只是寻找另一条合法的等待/
+        绕行序列，不会降低截止、占用或对向边标准。
+        """
+        r = self._plan_leg_greedy(start, head, kind, me, target, path_fn,
+                                  t0, hold, max_wait)
+        if r is not None or not self.spacetime_fallback:
+            return r
+        return self._plan_leg_spacetime(start, head, kind, me, target,
+                                         t0, hold)
+
+    def _plan_leg_spacetime(self, start: Coord, head: int, kind: str, me: int,
+                            target: Coord, t0: int, hold: int = 0):
+        """在 (x,y,朝向/时间) 上做有界 A*，允许等待、转向和四邻接移动。
+
+        状态按时间分层；同一格子、同一朝向保留最早到达即可，因为更早到达
+        总能通过等待重现较晚状态。搜索上限为 horizon，不读取任何算例常数。
+        """
+        import heapq
+
+        res = self.res
+        # 只在局部邻域和本任务截止时间内搜索。全图、整轮的时空 A* 状态数
+        # 不可控；这里的职责是解决“一小段路被其他任务短暂占用”，而不是
+        # 在数千台车间做全局路径规划。
+        radius = 24
+        x0 = max(0, min(start[0], target[0]) - radius)
+        y0 = max(0, min(start[1], target[1]) - radius)
+        x1 = min(self.g.nx, max(start[0], target[0]) + radius + 1)
+        y1 = min(self.g.ny, max(start[1], target[1]) + radius + 1)
+        horizon = min(self.horizon, int(getattr(self, "_active_deadline",
+                                                self.horizon)))
+        if not (x0 <= target[0] < x1 and y0 <= target[1] < y1):
+            return None
+        rt = self.rt
+        ps_turn = int(rt["旋转耗时(秒)"]["全向" if kind == "omni" else "差速"])
+        # 候选距离用静态曼哈顿下界；障碍地图只会增加真实代价。
+        h0 = abs(start[0] - target[0]) + abs(start[1] - target[1])
+        start_state = (t0, start, head)
+        # 时间是状态的一部分：晚到的同一格/朝向可能对应不同的被占用窗口，
+        # 不能仅保留最早到达而丢弃。父链保存完整状态。
+        best = {start_state: 0}
+        parent = {}
+        heap = [(t0 + h0, t0, start, head)]
+        target_state = None
+        explored = 0
+        max_states = 20000
+
+        def cell_free(cell, t_from, t_to, allow_me=True):
+            if t_from < 0 or t_to > horizon:
+                return False
+            row = res.occ.get(cell)
+            if row is not None:
+                end = min(horizon, t_to)
+                if t_from <= end and row.find(b"\x01", t_from, end + 1) >= 0:
+                    return False
+            p = res.park.get(cell)
+            if (p is not None and (allow_me and p[0] != me)
+                    and t_to >= p[1]):
+                return False
+            return True
+
+        while heap and explored < max_states:
+            item = heapq.heappop(heap)
+            _, t, cur, hd = item
+            if not isinstance(hd, int):
+                raise RuntimeError(f"bad heap item={item!r}")
+            state = (t, cur, hd)
+            if state not in best:
+                continue
+            explored += 1
+            if cur == target:
+                # 到达目标后，hold 时段必须一直可占用。
+                if cell_free(target, t, t + hold, allow_me=False):
+                    target_state = state
+                    break
+            if t >= horizon:
+                continue
+            # 普通等待/转向同样占用当前格，不能因为不移动就跳过检查。
+            if not cell_free(cur, t + 1, t + 1):
+                continue
+
+            # 等待一秒；原地转向作为连续等待处理，不改变位置。
+            # event=(类型, 旧格, 新格, 旧朝向, 新朝向)。
+            candidates = [(cur, hd, t + 1, ("wait", cur, cur, hd, hd))]
+            for nd, (dx, dy) in enumerate(DIRS):
+                nx_, ny_ = cur[0] + dx, cur[1] + dy
+                if not (x0 <= nx_ < x1 and y0 <= ny_ < y1):
+                    continue
+                if not self.g.free[nx_, ny_]:
+                    continue
+                nt = t + 1
+                nh = hd
+                if kind == "diff" and nd != hd:
+                    nt += ps_turn * min(abs(nd - hd), 4 - abs(nd - hd))
+                    nh = nd
+                nxt = (nx_, ny_)
+                if nt > horizon:
+                    continue
+                # 当前格在转向/等待期间持续占用，目标格在到达时刻占用。
+                if not cell_free(cur, t + 1, nt):
+                    continue
+                if not cell_free(nxt, nt, nt):
+                    continue
+                # 对向边按实际离开当前格的时刻 t_move 检查，而不是转向前
+                # 的 t；移动事件的前一时刻为 nt-1。
+                t_move = nt - 1
+                if (nxt, cur, t_move) in res.edges:
+                    continue
+                candidates.append((nxt, nh, nt, ("move", cur, nxt, hd, nh)))
+
+            for nxt, nh, nt, event in candidates:
+                nstate = (nt, nxt, nh)
+                if nstate in best:
+                    continue
+                best[nstate] = len(best)
+                parent[nstate] = (state, event)
+                h = abs(nxt[0] - target[0]) + abs(nxt[1] - target[1])
+                heapq.heappush(heap, (nt + h, nt, nxt, nh))
+
+        if target_state is None:
+            self._legfail["时空搜索失败"] = self._legfail.get("时空搜索失败", 0) + 1
+            return None
+
+        # 回溯事件并展开成逐秒 (t, cell, action, head)。
+        events = []
+        key = target_state
+        while key in parent:
+            prev_key, event = parent[key]
+            events.append((prev_key[0], key[0], event))
+            key = prev_key
+        events.reverse()
+        occ = []
+        arrival = t0
+        final_head = target_state[2]
+        for t_before, t_after, event in events:
+            kind_event, old_cell, cell, old_head, nh = event
+            if kind_event == "wait":
+                act = "turn" if nh != old_head else "wait"
+                for tt in range(t_before + 1, t_after + 1):
+                    occ.append((tt, old_cell, act, nh))
+            else:
+                # t_before+1 .. t_after-1 为差速转向，最后一秒移动。
+                for tt in range(t_before + 1, t_after):
+                    occ.append((tt, old_cell, "turn", old_head))
+                occ.append((t_after, cell, "move", nh))
+            arrival = t_after
+        return occ, arrival, final_head
+
+    def commit(self, car: Car, occ: list, prev=None, me=None):
+        self.res.add([(t, c) for t, c, _, _ in occ], prev,
+                     me=car.i if me is None else me)
         for t, c, a, h in occ:
             car.occupy(t, t, c, a, h)
             if a == "move":
@@ -663,6 +843,8 @@ class Planner:
         ps = int(rt["取笼耗时(秒)"]["全向" if kind == "omni" else "差速"])
         ds = int(rt["放笼耗时(秒)"])
         U, D = task.pick, task.drop
+        previous_deadline = getattr(self, "_active_deadline", self.horizon)
+        self._active_deadline = min(self.horizon, int(task.deadline))
         park = frozenset(self.parking)
         other = park - {car.home}
         home = car.home
@@ -670,13 +852,13 @@ class Planner:
         # 若上一单没有回程，车停在放笼点 D，那里有一个临时 park 占位；
         # 本单出发时释放它，后续 occ 会登记离开前的等待段。
         old_standby = self.standby_cells.get(car.i)
-        if self.return_mode == "none" and start != home:
-            self.res.clear_park(start, car.i)
+        # 注意：start 的 park 必须等整单成功后再释放；提前释放会让失败
+        # 候选车的真实停留位置在预约表中变成空位。
         # 1) 停车格 → U → 取笼（先小窗口寻路，失败再退到全域距离场）
         def fn1(cur, av, hd):
             if abs(cur[0] - U[0]) + abs(cur[1] - U[1]) <= 14:
                 for R in (10, 20):
-                    p = self.g.local_path(cur, U, R, other | av, hd,
+                    p = self.g.local_path(cur, U, R, av, hd,
                                           use_cache=self.local_cache,
                                           python_small=self.python_small)
                     if p is not None:
@@ -719,11 +901,11 @@ class Planner:
 
         # 2) U → D → 放笼（载货距离场绕开停车带）
         def fn2(cur, av, hd):
-            f = self._field_for(self.fD, D, self._park, av, cur)
+            f = self._field_for(self.fD, D, self._static_park, av, cur)
             p = self.g.path(cur, D, f, hd)
             if p is None and av:
                 p = self.g.path(cur, D, self._field_for(
-                    self.fD, D, self._park, av, cur, m=45), hd)
+                    self.fD, D, self._static_park, av, cur, m=45), hd)
             if p is None:
                 p = self.g.path(cur, D, self._field_for(
                     self.fD, D, frozenset(), av, cur, m=45), hd)
@@ -757,6 +939,7 @@ class Planner:
 
         # 3) D → 停车格（回程：避开其他车停车格与全部取笼点，避免与出货车流对冲）
         near_done = False
+        return_failed = False
         if self.return_mode == "near":
             occupied = {c.pos for c in self.cars if c.i != car.i}
             for _, spot in self._nearby_standby(D, car, park, occupied):
@@ -778,18 +961,15 @@ class Planner:
         if near_done:
             pass
         elif self.return_mode == "none":
-            # 实验：不规划回程，车停在 D，下一单直接从 D 空驶到 U。
-            # 只在预约表预先登记有限的 60 秒等待，避免其他车穿过；
-            # 车辆 segs 仍结束于 finish，下一单会从 finish 开始补写轨迹。
-            stay = min(60, self.horizon - finish)
-            for t in range(finish + 1, finish + stay + 1):
-                self.res.add([(t, D)])
+            # 不规划回程：车停在 D，下一单直接从 D 空驶到 U。这里不写
+            # “60 秒后自动释放”的虚假空档；commit 后由 park 从 finish
+            # 起持续占位，直到下一单成功提交并释放 start。
             occ3 = []
             t_home, head3 = finish, head2
             home = D
             retired = False
         else:
-            base = (park - {home})
+            base = (self._static_park - {home})
             if self.return_avoid_u:
                 base = base | self.Ucells
 
@@ -807,10 +987,14 @@ class Planner:
             r = self.plan_leg(D, head2, kind, car.i, home, fn3, finish,
                               max_wait=self.wait_return)
             if r is None:
+                # 回程失败时不能在共享 D 点“就地永久停车”：其他车辆可能
+                # 已预约该格的未来时段，强制占位会产生冲突。整个候选保持
+                # 未提交状态，任务可在后续修复轮重新安排。
                 self._stage("return_fail", time.perf_counter() - _ts)
                 return self._fail("回程段规划失败")
             self._stage("return_ok", time.perf_counter() - _ts)
             occ3, t_home, head3 = r
+            return_failed = False
             retired = False
             if t_home > self.horizon:
                 # 回程来不及在仿真结束前走完：把回程截断到 horizon。
@@ -821,16 +1005,53 @@ class Planner:
                 occ3 = [x for x in occ3 if x[0] <= self.horizon]
                 last = occ3[-1] if occ3 else (finish, D, "wait", head2)
                 home, head3 = last[1], last[3]
-                t_home = self.horizon
+                # 车辆轨迹最后一个真实时刻是 last[0]，不能把 car.t 直接推到
+                # horizon，否则导出文件补等待的位置与预约位置可能不一致。
+                t_home = min(self.horizon, last[0])
                 retired = True
 
-        # 全部规划成功才提交（等待段一并提交，保证段间移动边也登记）
+        # 全部规划成功才提交（等待段一并提交，保证段间移动边也登记）。
+        # 出发前的等待不是“免费”的：若 start 在该时段已被其他车辆预约，
+        # 必须拒绝当前候选，不能在 commit 时覆盖出两车同格。
+        if t_dep > car.t:
+            row = self.res.occ.get(start)
+            if row is not None and row.find(
+                    b"\x01", car.t + 1, min(self.horizon, t_dep) + 1) >= 0:
+                return self._fail("出发等待位被占")
+            p0 = self.res.park.get(start)
+            if (p0 is not None and p0[0] != car.i
+                    and t_dep >= p0[1] and p0[1] > car.t):
+                return self._fail("出发车位被占")
         all_occ = []
         if t_dep > car.t:
             all_occ += [(t, start, "wait", shead)
                         for t in range(car.t + 1, t_dep + 1)]
         all_occ += occ1 + pick_occ + occ2 + drop_occ + occ3
-        self.commit(car, all_occ, prev=(car.t, start))
+        # 原子提交前最后一道硬闸门：本次新增的每个 (t,cell) 都必须未被
+        # 其他车辆占用。不能只依赖各段规划时的局部检查——出发前等待、
+        # 截断回程和相邻段拼接都可能绕过它。发现冲突则整单不提交。
+        for t, cell, _act, _head in all_occ:
+            if not (0 <= t <= self.horizon):
+                return self._fail("提交前时刻越界")
+            p0 = self.res.park.get(cell)
+            if (p0 is not None and p0[0] != car.i and t >= p0[1]):
+                return self._fail("提交前停车占位冲突")
+            for t0, t1, other in self.res.interval_index.get(cell, ()):
+                if other != car.i and t0 <= t <= t1:
+                    return self._fail("提交前车辆占用冲突")
+        # 任务结束后的待命位置也要与已有未来轨迹相容。否则后提交的
+        # “永久停车”会与先提交车辆经过该格的未来时段冲突。
+        if (self.return_mode == "none" or return_failed) \
+                and home is not None and 0 <= t_home <= self.horizon:
+            for t0, t1, other in self.res.interval_index.get(home, ()):
+                if other != car.i and t1 >= t_home:
+                    return self._fail("停车位置与他车未来轨迹冲突")
+        self.commit(car, all_occ, prev=(car.t, start), me=car.i)
+        # 车辆已离开原 home（或本段不回 home）：原车位不再是从 t=0 起的
+        # 永久占位。all_occ 已覆盖离开前的真实停留，因此不会释放仍在使用
+        # 的时段；其他车只能预约该车实际离开之后的空闲区间。
+        if start != home:
+            self.res.clear_park(start, car.i)
         car.pos, car.t, car.head = home, t_home, head3
         if old_standby is not None and old_standby != home:
             self.res.clear_park(old_standby, car.i)
@@ -838,12 +1059,14 @@ class Planner:
         if near_done:
             self.standby_cells[car.i] = home
         if retired:
-            # 车停在回程途中，不再回停车格：释放原停车格，也不做无限期占位
+            # 车停在回程途中，不再回原停车格：释放旧 home，并在实际终点
+            # 保持占用，直到下一单成功离开。
             self.res.clear_park(car.home, car.i)
-        elif self.return_mode == "none":
-            # 有限等待已写入 occ；释放原停车格，不做无限期占位。
-            self.res.clear_park(car.home, car.i)
+            self.res.set_park(home, car.i, t_home)
         else:
+            # 包括 return_mode=none 和回程失败：车辆实际停在 home/D，必须
+            # 持续占位。下一单成功离开后才释放 start；若下一单规划失败，
+            # 预约仍保留，不能让其他车以为这里是空位。
             self.res.set_park(home, car.i, t_home)
         self._pos[car.i, 0] = home[0]
         self._pos[car.i, 1] = home[1]
@@ -851,16 +1074,58 @@ class Planner:
         self.plan_rows.append(dict(
             agv=car.agv, tid=task.tid, start=t_dep,
             pick=t_arr, finish=finish, home_t=t_home))
+        self._active_deadline = previous_deadline
         return True
 
+    def _snapshot(self):
+        """保存派单状态，供局部 destroy-and-repair 原子回滚。
+
+        大数组 occ 使用 copy-on-write 思路：快照只在恢复时复制，试验期间
+        不做全图深拷贝；车辆分段与计划行采用不可变长度标记，回滚时截断。
+        """
+        return {
+            "occ": {c: bytes(row) for c, row in self.res.occ.items()},
+            "park": dict(self.res.park),
+            "edges": set(self.res.edges),
+            "plan_len": len(self.plan_rows),
+            "unserved": list(self.unserved),
+            "cars": [(c.pos, c.t, c.head, c.home, c.home_u, c.jobs,
+                      c.dist, c.work, c.soc, len(c.segs)) for c in self.cars],
+            "pos": self._pos.copy(),
+            "tail_cars": dict(self.tail_cars),
+        }
+
+    def _restore(self, snap):
+        self.res.occ = {c: bytearray(row) for c, row in snap["occ"].items()}
+        self.res.park = dict(snap["park"])
+        self.res.edges = set(snap["edges"])
+        del self.plan_rows[snap["plan_len"]:]
+        self.unserved = list(snap["unserved"])
+        for c, state in zip(self.cars, snap["cars"]):
+            (c.pos, c.t, c.head, c.home, c.home_u, c.jobs, c.dist,
+             c.work, c.soc, seg_len) = state
+            del c.segs[seg_len:]
+        self._pos[:] = snap["pos"]
+        self.tail_cars = dict(snap["tail_cars"])
+
     def dispatch(self):
-        """按到达时刻推进，同一时刻内「最晚必须开始取笼」越紧的越先排。
-        前三轮只接受按时方案，最后一轮才允许超时兜底，保证不丢单。"""
+        """截止期驱动的多轮修复；默认绝不提交超时方案。
+
+        第一轮按“优先级 + 最晚必须开始 + 到达”排单。失败任务在后续轮次
+        重新评估车辆当前状态和预约，而不是在同一轮末尾无条件延后；每轮
+        都重新按紧迫度排序。只有显式设置 allow_late_fallback 才保留旧的
+        诊断兜底，正式结果不得使用。
+        """
         done = 0
         if self.reserve_tail:
             self._reserve_tail()
-        if self.order == "must":
-            pending = sorted(self.tasks, key=lambda t: self._must[t.tid])
+
+        def urgency(t):
+            # slack 小的任务先排；同 slack 时高优先级优先，再按到达时间。
+            return (self._must[t.tid], self._priority_rank(t), t.arrive)
+
+        if self.order in ("deadline", "must"):
+            pending = sorted(self.tasks, key=urgency)
         elif self.order == "window":
             # 只把「最晚开始」已进入当前到达时刻附近的任务提前，
             # 其余任务仍按到达批次处理，避免全局未来任务挤占当前运力。
@@ -873,9 +1138,18 @@ class Planner:
                              key=lambda t: (t.arrive,
                                             -int(self.fD[t.drop][t.pick[0], t.pick[1]]),
                                             self._must[t.tid]))
-        else:
+        elif self.order == "arrive_priority":
             pending = sorted(self.tasks,
-                             key=lambda t: (t.arrive, self._must[t.tid]))
+                             key=lambda t: (t.arrive, self._priority_rank(t),
+                                            self._must[t.tid]))
+        else:
+            # 滚动到达顺序：先按到达批次，批次内按截止余量与优先级。
+            # 不把很远未来的紧急任务一次性提到当前，避免它们占住车辆和
+            # 通道；失败任务在修复轮才提升到队首。
+            pending = sorted(
+                self.tasks,
+                key=lambda t: (t.arrive, self._must[t.tid],
+                               self._priority_rank(t)))
         if self.window_boost > 0:
             # 只在同一到达批次内部，把可能在 4200 后完成的任务提前；
             # 不跨批次，避免重演全局排序导致的流水紊乱。
@@ -893,8 +1167,9 @@ class Planner:
                 new_pending.extend(group)
                 i = j
             pending = new_pending
-        for rnd in range(4):
-            self.allow_late = (rnd == 3)
+        rounds = 4 if self.allow_late_fallback else 1 + self.repair_rounds
+        for rnd in range(rounds):
+            self.allow_late = bool(self.allow_late_fallback and rnd == rounds - 1)
             left = []
             for k, task in enumerate(pending):
                 t0 = time.perf_counter()
@@ -950,8 +1225,8 @@ class Planner:
             if not left:
                 pending = []
                 break
-            self.log(f"  第 {rnd + 1} 轮遗留 {len(left)} 单，重排")
-            pending = sorted(left, key=lambda t: self._must[t.tid])
+            self.log(f"  第 {rnd + 1} 轮遗留 {len(left)} 单，按紧迫度重排")
+            pending = sorted(left, key=urgency)
         self.allow_late = False
         self.unserved = pending
         return done
