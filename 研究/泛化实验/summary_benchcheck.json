@@ -1,0 +1,38 @@
+[
+ {
+  "case": "P01",
+  "tasks": 1000,
+  "planned": 839,
+  "served": 839,
+  "window": 839,
+  "warm": 0,
+  "tail": 0,
+  "throughput": 839.0,
+  "backlog_begin": 108,
+  "backlog_end": 161,
+  "backlog_final": 161,
+  "on_time": 839,
+  "on_time_rate": 1.0,
+  "late": 0,
+  "beyond_horizon": 0,
+  "last_finish": 2701,
+  "distance": 199790,
+  "work_seconds": 225642,
+  "energy_kwh": 62.678333333333335,
+  "blocked_cells": 1800,
+  "cell_conflicts": 0,
+  "edge_conflicts": 0,
+  "errors": [
+   "任务缺失 161 单，例如 ['K000001', 'K000003', 'K000007']"
+  ],
+  "solve_s": 17.6,
+  "unserved": 161,
+  "fail_reasons": {
+   "载货段规划失败": 1593,
+   "空驶段规划失败": 3990,
+   "回程段规划失败": 468,
+   "超时": 93,
+   "放笼点被占": 19
+  }
+ }
+]
