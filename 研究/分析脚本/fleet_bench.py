@@ -70,11 +70,12 @@ def main():
         with open(log, "w", encoding="utf-8") as lf:
             p = subprocess.run(cmd, cwd=CODE, stdout=lf,
                                stderr=subprocess.STDOUT)
-        if p.returncode != 0 or not os.path.exists(js):
+        if not os.path.exists(js) or p.returncode not in (0, 2):
             row = dict(label=args.label, case=name, agv=agv, git=rev,
                        planner_params=params, solve_s=-1,
                        errors=f"进程失败 exit={p.returncode}", log=log)
         else:
+            # rc=2 表示求解完成但独立校验未通过，仍应读取真实指标并判失败。
             with open(js, encoding="utf-8") as f:
                 d = json.load(f)
             ok, failed = judge(name, d)

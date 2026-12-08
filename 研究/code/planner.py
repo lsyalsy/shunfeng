@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import time
+from collections import OrderedDict
 
 import numpy as np
 
@@ -41,7 +42,8 @@ class Planner:
                  parking: str = "count", trace_failures: bool = False,
                  near_radius: int = 8, near_max: int = 10,
                  tail_extra: int = 0, window_boost: int = 0,
-                 home_bonus: int = 0):
+                 home_bonus: int = 0, path_cache_size: int = 20000,
+                 local_cache_mb: int = 128):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -61,6 +63,8 @@ class Planner:
         self.field_cache = field_cache
         self.avoid_keep = avoid_keep
         self.path_cache = path_cache
+        self.path_cache_size = max(0, path_cache_size)
+        self.g.local_cache_budget = max(0, local_cache_mb) * 1024 * 1024
         self.reserve_tail = reserve_tail
         self.single_limit = single_limit
         self.single_hard = single_hard
@@ -79,11 +83,15 @@ class Planner:
         self.window_boost = window_boost
         self.home_bonus = home_bonus
         self.task_trace: dict = {}
+        self.failure_trace: dict = {}
         self._last_reason_counts: dict = {}
         self.g.use_numba = numba_bfs
         self.g.use_numba_path = numba_path
-        self._static_paths: dict = {}
+        self._static_paths: OrderedDict = OrderedDict()
         self.path_cache_hits = 0
+        self.path_cache_evictions = 0
+        self.attempt_ms: list = []
+        self.slow_steps: list = []
         self._reroute_fields: dict = {}
         self.field_cache_hits = 0
 
@@ -432,13 +440,18 @@ class Planner:
         path = self._static_paths.get(cache_key) if cache_key else None
         if path is not None:
             self.path_cache_hits += 1
+            self._static_paths.move_to_end(cache_key)
             path = list(path)
         else:
             path = path_fn(start, frozenset(), head)
             if path is None:
                 return None
-            if cache_key is not None and len(self._static_paths) < 200000:
+            if cache_key is not None and self.path_cache_size > 0:
                 self._static_paths[cache_key] = tuple(path)
+                self._static_paths.move_to_end(cache_key)
+                while len(self._static_paths) > self.path_cache_size:
+                    self._static_paths.popitem(last=False)
+                    self.path_cache_evictions += 1
         i = 1
         while i < len(path):
             nxt = path[i]
@@ -885,6 +898,7 @@ class Planner:
             left = []
             for k, task in enumerate(pending):
                 t0 = time.perf_counter()
+                attempt_base = len(self.attempt_ms)
                 tu = self._u_free(task)
                 pool = self._candidates(
                     task, len(self.cars), not self.allow_late, tu,
@@ -895,9 +909,11 @@ class Planner:
                 # 因此重复遍历前一档候选只会做完全相同的无效规划。
                 first_reason = None
                 for car in pool:
+                    attempt_t0 = time.perf_counter()
                     before_reasons = (dict(self.fail_reasons)
                                       if self.trace_failures else None)
                     ok = self.serve(car, task, tu)
+                    self.attempt_ms.append((time.perf_counter() - attempt_t0) * 1000)
                     if not ok and first_reason is None and before_reasons is not None:
                         for key, value in self.fail_reasons.items():
                             if value > before_reasons.get(key, 0):
@@ -911,9 +927,23 @@ class Planner:
                                 must=self._must[task.tid], reason=first_reason)
                         break
                 self.step_ms.append((time.perf_counter() - t0) * 1000)
+                elapsed_ms = self.step_ms[-1]
+                if elapsed_ms > 50:
+                    self.slow_steps.append({
+                        "task": task.tid, "round": rnd,
+                        "ms": round(elapsed_ms, 2), "t_arrive": task.arrive,
+                        "candidates": len(pool),
+                        "attempts": len(self.attempt_ms) - attempt_base,
+                        "hit": hit,
+                    })
                 if hit:
                     done += 1
                 else:
+                    if self.trace_failures and rnd < 3:
+                        self.failure_trace.setdefault(task.tid, []).append({
+                            "round": rnd, "candidates": len(pool),
+                            "attempts": len(self.attempt_ms) - attempt_base,
+                        })
                     left.append(task)
                 if rnd == 0 and (k + 1) % 500 == 0:
                     self.log(f"  排程 {k + 1}/{len(pending)}，已完成 {done}")

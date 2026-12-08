@@ -23,6 +23,9 @@ __pycache__/
 # 本地性能/内存临时输出
 *.memlog
 
+# 论文生成工具的本地 node_modules（package.json/lock 保留）
+.tools/*/node_modules/
+
 # Spec 工作流的过程产物（保留在本地，不随代码提交）
 .trae/
 

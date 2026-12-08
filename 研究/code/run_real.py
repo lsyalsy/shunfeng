@@ -200,8 +200,16 @@ def main():
                 astar=grid.astar_count, astar_s=grid.astar_time,
                 local_cache_hits=grid.local_cache_hits,
                 local_cache_miss=grid.local_cache_miss,
+                local_cache_evictions=grid.local_cache_evictions,
+                local_cache_mb=round(grid.local_cache_bytes / 1048576, 1),
+                path_cache_evictions=pl.path_cache_evictions,
                 path_cache_hits=pl.path_cache_hits,
                 field_cache_hits=pl.field_cache_hits,
+                attempt_mean_ms=(sum(pl.attempt_ms) / len(pl.attempt_ms)
+                                 if pl.attempt_ms else 0),
+                attempt_max_ms=max(pl.attempt_ms or [0]),
+                attempt_p95_ms=(sorted(pl.attempt_ms)[int(len(pl.attempt_ms) * 0.95)]
+                                if pl.attempt_ms else 0),
                 max_single_cage=single,
                 step_mean_ms=sum(steps) / max(len(steps), 1),
                 step_max_ms=max(steps or [0]),
@@ -210,6 +218,8 @@ def main():
                 fail_reasons=pl.fail_reasons,
                 stage_stats=pl.stage_stats,
                 stage_time={k: round(v, 3) for k, v in pl.stage_time.items()},
+                slow_steps=sorted(pl.slow_steps, key=lambda z: -z["ms"])[:100],
+                failure_trace=pl.failure_trace,
                 task_trace=pl.task_trace))
             with open(args.json, "w", encoding="utf-8") as f:
                 json.dump(out, f, ensure_ascii=False, indent=1)

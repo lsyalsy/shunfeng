@@ -48,6 +48,9 @@ class Grid:
         self.local_cache = {}
         self.local_cache_hits = 0
         self.local_cache_miss = 0
+        self.local_cache_evictions = 0
+        self.local_cache_bytes = 0
+        self.local_cache_budget = 128 * 1024 * 1024
         self.use_numba = False
         self.use_numba_path = False
         self._numba_bfs = None
@@ -286,28 +289,50 @@ class Grid:
                    avoid=frozenset(), head: int = 0, use_cache: bool = False,
                    python_small: bool = False):
         """在 start/goal 包围盒外扩 radius 的小窗口内寻路，避开 avoid 中的格。"""
-        box = (max(0, min(start[0], goal[0]) - radius),
-               max(0, min(start[1], goal[1]) - radius),
-               min(self.nx, max(start[0], goal[0]) + radius + 1),
-               min(self.ny, max(start[1], goal[1]) + radius + 1))
+        x0 = max(0, min(start[0], goal[0]) - radius)
+        y0 = max(0, min(start[1], goal[1]) - radius)
+        x1 = min(self.nx, max(start[0], goal[0]) + radius + 1)
+        y1 = min(self.ny, max(start[1], goal[1]) + radius + 1)
+        box = (x0, y0, x1, y1)
         key = None
         if use_cache:
             key = (box, goal, frozenset(avoid))
             cached = self.local_cache.get(key)
             if cached is not None:
                 self.local_cache_hits += 1
-                # 缓存的是 goal 距离场；起点不同仍可 O(路径长度) 下降。
-                return self.path(start, goal, cached, head)
+                # 只保存窗口子数组；包装成与全图同形的只读视图供 path 下降。
+                bx0, by0, bx1, by1, sub = cached
+                return self.path(start, goal, sub, head,
+                                 origin=(bx0, by0), box=(bx0, by0, bx1, by1))
             self.local_cache_miss += 1
         d = self.field(goal, avoid, box, None if use_cache else start,
                        python_small=python_small)
         if key is not None and d[start[0], start[1]] < INF:
-            self.local_cache[key] = d
+            sub = d[x0:x1, y0:y1].copy()
+            nbytes = sub.nbytes
+            # FIFO 容量预算：避免几万条全图 int32 场把内存推到数 GB。
+            while (self.local_cache and
+                   self.local_cache_bytes + nbytes > self.local_cache_budget):
+                _, old = self.local_cache.pop(next(iter(self.local_cache)))
+                self.local_cache_bytes -= old[4].nbytes
+                self.local_cache_evictions += 1
+            if nbytes <= self.local_cache_budget:
+                self.local_cache[key] = (x0, y0, x1, y1, sub)
+                self.local_cache_bytes += nbytes
         return self.path(start, goal, d, head)
 
-    def path(self, start: Coord, goal: Coord, field: np.ndarray, head: int = 0):
-        """沿距离场贪心下降取一条最短路；同层优先保持当前朝向以减少转向。"""
-        if self.use_numba_path:
+    def path(self, start: Coord, goal: Coord, field: np.ndarray, head: int = 0,
+             origin=(0, 0), box=None):
+        """沿距离场贪心下降取一条最短路；同层优先保持当前朝向以减少转向。
+
+        origin/box 用于缓存的局部子数组；field 索引仍是窗口内坐标，输出的
+        路径坐标转换回全图。默认 origin=(0,0) 对应全图距离场。
+        """
+        ox, oy = origin
+        if box is not None and not (box[0] <= start[0] < box[2]
+                                    and box[1] <= start[1] < box[3]):
+            return None
+        if self.use_numba_path and origin == (0, 0):
             if self._numba_path is None:
                 try:
                     from fast_kernels import greedy_path
@@ -324,17 +349,24 @@ class Grid:
                 if n == 0:
                     return None
                 return [tuple(p) for p in self._path_buf[:n]]
-        if field[start[0], start[1]] >= INF:
+        sx, sy = start[0] - ox, start[1] - oy
+        gx, gy = goal[0] - ox, goal[1] - oy
+        if not (0 <= sx < field.shape[0] and 0 <= sy < field.shape[1]
+                and 0 <= gx < field.shape[0] and 0 <= gy < field.shape[1]):
+            return None
+        if field[sx, sy] >= INF:
             return None
         path = [start]
-        cur, hd = start, head
-        while cur != goal:
+        cur = (sx, sy)
+        hd = head
+        while cur != (gx, gy):
             cx, cy = cur
             bd = field[cx, cy]
             best = None
             for i, (dx, dy) in enumerate(DIRS):
                 x, y = cx + dx, cy + dy
-                if 0 <= x < self.nx and 0 <= y < self.ny and self.free[x, y]:
+                if (0 <= x < field.shape[0] and 0 <= y < field.shape[1]
+                        and self.free[x + ox, y + oy]):
                     if field[x, y] < bd:
                         if best is None or (i == hd and best[0] != hd):
                             best = (i, (x, y))
@@ -342,7 +374,7 @@ class Grid:
                 return None
             hd = best[0]
             cur = best[1]
-            path.append(cur)
+            path.append((cur[0] + ox, cur[1] + oy))
         return path
 
 

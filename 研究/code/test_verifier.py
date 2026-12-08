@@ -19,6 +19,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from verifier import verify  # noqa: E402
+from core import Grid  # noqa: E402
 
 MAP = {
     "列数": 3, "行数": 3, "障碍物坐标": [],
@@ -162,6 +163,29 @@ class VerifierFaultTests(unittest.TestCase):
                            errors="replace")
         self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("缺少 plan/paths", p.stdout)
+
+
+class CacheWindowTests(unittest.TestCase):
+    def test_window_cache_matches_full_field_path(self):
+        g = Grid(8, 6, [(3, 0), (3, 1), (3, 2)])
+        start, goal = (0, 1), (7, 4)
+        full = g.local_path(start, goal, radius=10, use_cache=False)
+        cached = g.local_path(start, goal, radius=10, use_cache=True)
+        again = g.local_path(start, goal, radius=10, use_cache=True)
+        self.assertEqual(full, cached)
+        self.assertEqual(full, again)
+        self.assertEqual(g.local_cache_hits, 1)
+        self.assertGreater(g.local_cache_bytes, 0)
+
+    def test_cache_budget_evicts(self):
+        g = Grid(8, 6, [])
+        g.local_cache_budget = 1
+        g.local_path((0, 0), (7, 5), radius=20, use_cache=True)
+        self.assertEqual(len(g.local_cache), 0)  # 单条超预算不缓存
+        g.local_cache_budget = 1024 * 1024
+        for y in range(6):
+            g.local_path((0, y), (7, 5 - y), radius=20, use_cache=True)
+        self.assertLessEqual(g.local_cache_bytes, g.local_cache_budget)
 
 
 if __name__ == "__main__":
