@@ -87,8 +87,7 @@ $gitCommit = [string](& git -C $root rev-parse HEAD)
 $gitCommit = $gitCommit.Trim()
 $gitDescribe = [string](& git -C $root describe --tags --always --dirty)
 $gitDescribe = $gitDescribe.Trim()
-$gitStatus = [string](& git -C $root status --porcelain)
-$gitStatus = $gitStatus.Trim()
+$gitStatus = (@(& git -C $root status --porcelain) -join "`n").Trim()
 if ($gitStatus) {
     throw "工作区存在未提交改动，不能构建正式包：`n$gitStatus`n请先提交并在最终提交上重建。"
 }
