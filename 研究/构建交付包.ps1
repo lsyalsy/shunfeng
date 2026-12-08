@@ -83,9 +83,12 @@ foreach ($f in @("readme.md", "使用说明.md", "赛题要求全景.md")) {
 }
 Copy-Item (Join-Path $res "一键运行.bat") $pkg -Force
 Copy-Item (Join-Path $res "最终结果说明.md") (Join-Path $pkg "结果说明.md") -Force
-$gitCommit = (& git -C $root rev-parse HEAD).Trim()
-$gitDescribe = (& git -C $root describe --tags --always --dirty).Trim()
-$gitStatus = (& git -C $root status --porcelain).Trim()
+$gitCommit = [string](& git -C $root rev-parse HEAD)
+$gitCommit = $gitCommit.Trim()
+$gitDescribe = [string](& git -C $root describe --tags --always --dirty)
+$gitDescribe = $gitDescribe.Trim()
+$gitStatus = [string](& git -C $root status --porcelain)
+$gitStatus = $gitStatus.Trim()
 if ($gitStatus) {
     throw "工作区存在未提交改动，不能构建正式包：`n$gitStatus`n请先提交并在最终提交上重建。"
 }
