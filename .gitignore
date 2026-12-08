@@ -11,6 +11,11 @@ OLD/*
 交付包/
 交付包SHA256.txt
 
+# Office 打开文档时生成的临时锁文件
+~$*.docx
+~$*.doc
+~$*.xlsx
+
 # Python 缓存
 __pycache__/
 *.pyc

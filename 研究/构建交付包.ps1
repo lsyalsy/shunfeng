@@ -71,9 +71,9 @@ if (Test-Path $hashSrc) {
 }
 $scan = Join-Path $res "code\output\官方档位扫描_official.csv"
 if (Test-Path $scan) {
-    Import-Csv $scan | Select-Object 算例,N,状态,失败项,window,backlog_begin,
-        backlog_end,backlog_final,served,tasks,late,single,last,distance,
-        cell_conf,edge_conf,errors,solve_s,step_max_ms,peak_mem_mb |
+    Import-Csv $scan | Select-Object 算例,N,状态,失败项,window,b0,b1,bf,
+        served,tasks,late,single,last,distance,cell_conf,edge_conf,errors,
+        solve_s,step_max_ms,peak_mem_mb |
         Export-Csv (Join-Path $outDst "官方档位扫描摘要.csv") -NoTypeInformation -Encoding UTF8
 }
 

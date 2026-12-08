@@ -97,6 +97,8 @@ def main():
     verification_state = "passed"
 
     tag = args.tag or f"{args.map}_{args.case}_{args.agv}agv"
+    if args.limit and not args.tag:
+        tag += f"_research-limit{args.limit}"
     parsed_tag = parse_case_tag(tag)
     if parsed_tag is not None:
         legal, scope = validate_case_tag(parsed_tag, args.fleet_kind)
@@ -110,8 +112,9 @@ def main():
     else:
         print(f"[口径] 非标准标签 {tag!r} 只能用于临时调试，"
               "不会进入正式官方汇总")
-    if args.limit:
-        tag += f"_limit{args.limit}"
+    if args.limit and args.tag and not tag.endswith(f"_limit{args.limit}"):
+        raise SystemExit("--limit 与自定义标签同用时，标签必须以 "
+                         f"_limit{args.limit} 结尾，并使用 research-* 后缀")
 
     base = args.base or find_base(HERE, args.map, args.case)
     mp, tp, fp = resolve_paths(base, args.map, args.case)

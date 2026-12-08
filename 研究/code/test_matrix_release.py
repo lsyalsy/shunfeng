@@ -116,5 +116,26 @@ class MatrixIsolationTests(unittest.TestCase):
             self.assertTrue(rows[0]["参数指纹"])
 
 
+class ReleaseRequiredArtifactTests(unittest.TestCase):
+    def test_missing_zip_fails_in_release_mode(self):
+        script = os.path.abspath(os.path.join(
+            HERE, "..", "分析脚本", "check_release.py"))
+        empty_root = tempfile.mkdtemp(prefix="sf_empty_release_")
+        code = "\n".join([
+            "import sys",
+            "sys.path.insert(0, %r)" % os.path.dirname(script),
+            "import check_release as c",
+            "c.ROOT = %r" % empty_root,
+            "sys.exit(c.main(['--allow-dirty']))",
+        ])
+        p = subprocess.run([sys.executable, "-c", code],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        combined = p.stdout + p.stderr
+        self.assertNotEqual(p.returncode, 0, combined)
+        self.assertIn("缺少正式 ZIP", combined)
+        self.assertIn("缺少交付目录", combined)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

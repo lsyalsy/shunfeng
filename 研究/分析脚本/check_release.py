@@ -60,6 +60,13 @@ def sha_file(path):
     return h.hexdigest()
 
 
+def relpath_root(path):
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return os.path.abspath(path)
+
+
 def git(*args):
     p = subprocess.run(["git", "-C", ROOT, *args], capture_output=True,
                        text=True, encoding="utf-8", errors="replace")
@@ -188,7 +195,7 @@ def main(argv=None):
         for name in names:
             p = os.path.join(base, name)
             if os.path.exists(p):
-                texts[os.path.relpath(p, ROOT)] = open(
+                texts[relpath_root(p)] = open(
                     p, encoding="utf-8-sig").read()
     current_docs = "\n".join(t for n, t in texts.items()
                              if not n.endswith("赛题1.3_效果说明.md"))
@@ -223,6 +230,23 @@ def main(argv=None):
             text = "".join(page.get_text() for page in doc)
             for token in ("3002", "4501", "6001", "4503"):
                 check(token in text, f"论文缺少最终结果数字 {token}")
+            # A4、四边 2.54cm；允许 0.5pt 数值误差，不允许标点悬挂到页边距外。
+            left = right = 2.54 * 72 / 2.54
+            page_w, page_h = fitz.paper_size("a4")
+            bad_margin = []
+            for page_no, page in enumerate(doc, 1):
+                for block in page.get_text("dict")["blocks"]:
+                    for line in block.get("lines", []):
+                        x0, y0, x1, y1 = line["bbox"]
+                        # 页码位于 1.25cm 的页脚区，不属于四边 2.54cm 的正文框。
+                        if y0 > page_h - left:
+                            continue
+                        if (x0 < left - 0.5 or x1 > page_w - right + 0.5
+                                or y0 < left - 0.5 or y1 > page_h - left + 0.5):
+                            bad_margin.append((page_no, tuple(
+                                round(v, 1) for v in line["bbox"])))
+            check(not bad_margin, f"论文有 {len(bad_margin)} 行越出 2.54cm 边距："
+                                  f"{bad_margin[:3]}")
     except ImportError:
         notes.append("未安装 PyMuPDF，跳过 PDF 内容解析")
     except Exception as exc:  # noqa: BLE001
@@ -247,6 +271,11 @@ def main(argv=None):
 
     pkg = os.path.join(ROOT, "交付包")
     zip_path = os.path.join(ROOT, "顺丰杯_赛题1.3_交付包.zip")
+    if not args.skip_zip:
+        check(os.path.isdir(pkg), f"缺少交付目录：{pkg}")
+        check(os.path.isfile(zip_path), f"缺少正式 ZIP：{zip_path}")
+    check(args.allow_dirty or os.path.isfile(os.path.join(ROOT, "交付包SHA256.txt")),
+          "缺少 交付包SHA256.txt")
     if not args.skip_zip and os.path.isdir(pkg):
         version_path = os.path.join(pkg, "VERSION")
         check(os.path.isfile(version_path), "交付包缺 VERSION")
@@ -269,6 +298,16 @@ def main(argv=None):
               "交付包含 verifier/debug.log")
         check(os.path.isfile(os.path.join(pkg, "code", "output", "SHA256SUMS.csv")),
               "包内缺 SHA256SUMS.csv")
+        pkg_scan_path = os.path.join(pkg, "code", "output", "官方档位扫描摘要.csv")
+        check(os.path.isfile(pkg_scan_path), "包内缺 官方档位扫描摘要.csv")
+        if os.path.isfile(pkg_scan_path):
+            ps = rows(pkg_scan_path)
+            check(len(ps) == 25, f"包内扫描摘要应 25 行，实际 {len(ps)}")
+            for r in ps:
+                for col in ("b0", "b1", "bf", "window", "served", "tasks",
+                            "late", "single", "last", "distance"):
+                    check(r.get(col, "") != "",
+                          f"包内扫描 {r.get('算例')} N={r.get('N')} 的 {col} 为空")
         pkg_hash_path = os.path.join(pkg, "code", "output", "SHA256SUMS.csv")
         if os.path.isfile(pkg_hash_path):
             for h in rows(pkg_hash_path):
@@ -279,32 +318,50 @@ def main(argv=None):
                           f"包内哈希不匹配：{h['文件']}")
 
     if not args.skip_zip and os.path.isfile(zip_path):
-        with zipfile.ZipFile(zip_path) as zf:
-            bad = zf.testzip()
-            check(bad is None, f"ZIP CRC 检查失败：{bad}")
-            names = [n for n in zf.namelist() if not n.endswith("/")]
-            check(len([n for n in names if "/plan_" in n]) == 5,
-                  "ZIP 内 plan 文件不是 5 个")
-            check(len([n for n in names if "/paths_" in n]) == 5,
-                  "ZIP 内 paths 文件不是 5 个")
-            check(not any("verifier" in n or "debug.log" in n for n in names),
-                  "ZIP 含 verifier/debug.log")
-            sums_name = next((n for n in names if n.endswith(
-                "code/output/SHA256SUMS.csv")), None)
-            check(sums_name is not None, "ZIP 缺 SHA256SUMS.csv")
-            if sums_name:
-                content = zf.read(sums_name).decode("utf-8-sig")
-                zrows = list(csv.DictReader(content.splitlines()))
-                check(len(zrows) == 10, f"ZIP 哈希清单应 10 行，实际 {len(zrows)}")
-                prefix = sums_name[:-len("SHA256SUMS.csv")]
-                for h in zrows:
-                    member = prefix + h["文件"]
-                    check(member in names, f"ZIP 清单文件不存在：{h['文件']}")
-                    if member in names:
-                        check(sha_bytes(zf.read(member)) == h["SHA256"].lower(),
-                              f"ZIP 内文件哈希不匹配：{h['文件']}")
-            version_name = next((n for n in names if n.endswith("VERSION")), None)
-            check(version_name is not None, "ZIP 缺 VERSION")
+        try:
+            zf_context = zipfile.ZipFile(zip_path)
+        except zipfile.BadZipFile as exc:
+            errors.append(f"ZIP 无法打开：{exc}")
+            zf_context = None
+        if zf_context is not None:
+            with zf_context as zf:
+                bad = zf.testzip()
+                check(bad is None, f"ZIP CRC 检查失败：{bad}")
+                names = [n for n in zf.namelist() if not n.endswith("/")]
+                check(len([n for n in names if "/plan_" in n]) == 5,
+                      "ZIP 内 plan 文件不是 5 个")
+                check(len([n for n in names if "/paths_" in n]) == 5,
+                      "ZIP 内 paths 文件不是 5 个")
+                check(not any("verifier" in n or "debug.log" in n for n in names),
+                      "ZIP 含 verifier/debug.log")
+                sums_name = next((n for n in names if n.endswith(
+                    "code/output/SHA256SUMS.csv")), None)
+                check(sums_name is not None, "ZIP 缺 SHA256SUMS.csv")
+                if sums_name:
+                    content = zf.read(sums_name).decode("utf-8-sig")
+                    zrows = list(csv.DictReader(content.splitlines()))
+                    check(len(zrows) == 10,
+                          f"ZIP 哈希清单应 10 行，实际 {len(zrows)}")
+                    prefix = sums_name[:-len("SHA256SUMS.csv")]
+                    for h in zrows:
+                        member = prefix + h["文件"]
+                        check(member in names, f"ZIP 清单文件不存在：{h['文件']}")
+                        if member in names:
+                            check(sha_bytes(zf.read(member)) == h["SHA256"].lower(),
+                                  f"ZIP 内文件哈希不匹配：{h['文件']}")
+                scan_name = next((n for n in names if n.endswith(
+                    "code/output/官方档位扫描摘要.csv")), None)
+                check(scan_name is not None, "ZIP 缺 官方档位扫描摘要.csv")
+                if scan_name:
+                    srows = list(csv.DictReader(
+                        zf.read(scan_name).decode("utf-8-sig").splitlines()))
+                    check(len(srows) == 25, f"ZIP 扫描摘要应 25 行，实际 {len(srows)}")
+                    for r in srows:
+                        for col in ("b0", "b1", "bf", "window", "served", "tasks"):
+                            check(r.get(col, "") != "",
+                                  f"ZIP 扫描 {r.get('算例')} N={r.get('N')} {col} 为空")
+                version_name = next((n for n in names if n.endswith("VERSION")), None)
+                check(version_name is not None, "ZIP 缺 VERSION")
         sha_path = os.path.join(ROOT, "交付包SHA256.txt")
         check(os.path.isfile(sha_path), "根目录缺 交付包SHA256.txt")
         if os.path.isfile(sha_path):

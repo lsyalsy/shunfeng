@@ -122,14 +122,32 @@ def validate_case_tag(parsed, fleet_kind: str = "original"):
         scope = ("官方测试档位/原始配比" if variant == "official"
                  else "官方五档冻结结果/原始配比")
         return True, scope
+    if variant == "official_home_bonus10":
+        # 仅兼容旧参数扫描的准确文件名；它不是默认 official 基线。
+        if n not in OFFICIAL_FLEET_SIZES or fleet_kind != "original":
+            return False, "official_home_bonus10 仅限官方五档/原始配比的研究对照"
+        return True, "历史 home_bonus10 参数对照（非默认 official 基线）"
+    if variant.startswith(("official_", "final_")):
+        return False, f"不得冒充正式口径的后缀 {variant}"
     if variant.startswith("research-"):
+        if variant.startswith(("research-official", "research-final")):
+            return False, f"研究变体不得使用 official/final 冒充正式口径：{variant}"
         return True, f"研究变体 {variant}（非官方档位结论）"
-    # small/safe/home_bonus10 等是历史或参数实验标签，只允许研究用途。
-    if variant in ("small", "safe") or variant.startswith("params-"):
+    # 只兼容明确枚举的历史/参数实验后缀。其他下划线后缀不得自动视为研究，
+    # 否则 153_official_home_bonus10 可绕过门槛。
+    research_variants = {
+        "small", "safe", "home_bonus10", "home_bonus20", "home5", "home20",
+        "order_window", "reroute8", "wait120", "parking_work", "tail0",
+        "returnuoff", "omni_first", "releasecheck", "profilecheck", "cachecheck",
+        "trace", "trace2",
+    }
+    if (variant in research_variants or variant.startswith("params-")
+            or variant.startswith("subset-")
+            or variant.startswith(("o01_", "o02_", "o03_", "o04_", "o05_",
+                                    "o06_", "o07_", "o08_", "o09_", "o10_",
+                                    "o11_", "o12_", "o13_", "o14_"))):
         return True, f"研究/参数变体 {variant}（非官方档位结论）"
-    if "_" in variant:
-        return True, f"参数实验 {variant}（非官方档位结论）"
-    return False, f"未知口径后缀 {variant}"
+    return False, f"未知或冒充正式口径的后缀 {variant}"
 
 
 def parse_case_tag(tag: str):

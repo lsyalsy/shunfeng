@@ -169,13 +169,19 @@ class VerifierFaultTests(unittest.TestCase):
 class ReleaseGateTests(unittest.TestCase):
     def test_official_tag_requires_official_n(self):
         for tag in ("M10_3000_153agv", "M10_3000_225agv_official",
-                    "M10_3000_153agv_final"):
+                    "M10_3000_153agv_final",
+                    "M10_3000_153agv_official_home_bonus10",
+                    "M10_3000_200agv_final_limit1",
+                    "M10_3000_200agv_official_anything",
+                    "M10_3000_200agv_final_extra"):
             with self.subTest(tag=tag):
                 legal, _ = validate_case_tag(parse_case_tag(tag))
                 self.assertFalse(legal)
-        for tag in ("M10_3000_200agv_official", "M10_3000_200agv_final"):
+        for tag in ("M10_3000_200agv_official", "M10_3000_200agv_final",
+                    "M10_3000_200agv_official_home_bonus10",
+                    "M10_3000_200agv_research-limit500"):
             legal, _ = validate_case_tag(parse_case_tag(tag))
-            self.assertTrue(legal)
+            self.assertTrue(legal, tag)
         for tag in ("M10_3000_153agv_research-small",
                     "M10_3000_153agv_small"):
             legal, _ = validate_case_tag(parse_case_tag(tag))
@@ -224,7 +230,7 @@ class ReleaseGateTests(unittest.TestCase):
             "import run_real",
             "sys.exit(run_real.main())",
         ])
-        tag = "M10_3000_200agv_research-verifygate"
+        tag = "M10_3000_200agv_research-verifygate_limit1"
         for extra in ([], ["--no-verify"]):
             with self.subTest(extra=extra):
                 p = subprocess.run(
