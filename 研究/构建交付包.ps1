@@ -1,76 +1,113 @@
-﻿# 从研究目录生成交付包与 zip
+﻿# 从最终冻结结果生成干净交付包与 ZIP
 #
-# 用法：
 #   .\构建交付包.ps1            # 生成 交付包/ 和 顺丰杯_赛题1.3_交付包.zip
-#   .\构建交付包.ps1 -NoZip     # 只生成 交付包/，不打包
+#   .\构建交付包.ps1 -NoZip     # 只生成目录
 #
-# 交付包只放交付必需的内容：求解源码、官方数据、结果文件、三份文档、一键运行.bat。
-# 不随包分发：独立校验器（属于校验方职责）、批量与出图工具、算法设计说明、
-# 任何标注“已校验/达标/优于参照”的结论性材料。
+# 只复制 最终选型.json 中的五套 plan/paths，不混入实验输出。
+# 不随包分发内部 verifier、批量实验工具、研究结论和任意 N 主表。
 
 param([switch]$NoZip)
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $PSScriptRoot          # 顺丰杯/
-$res = $PSScriptRoot                              # 研究/
+$root = Split-Path -Parent $PSScriptRoot
+$res = $PSScriptRoot
 $pkg = Join-Path $root "交付包"
 $zip = Join-Path $root "顺丰杯_赛题1.3_交付包.zip"
+$version = "v1.3.0-official"
 
-Write-Host "== 1/5 清空旧交付包 =="
+Write-Host "== 1/6 读取最终选型 =="
+$selectionPath = Join-Path $res "code\output\最终选型.json"
+if (-not (Test-Path $selectionPath)) { throw "缺少 $selectionPath，请先运行 gen_delivery_tables.py --final" }
+$selection = (Get-Content $selectionPath -Raw -Encoding UTF8 | ConvertFrom-Json).selection
+if ($selection.Count -ne 5) { throw "最终选型必须恰好 5 套，实际 $($selection.Count)" }
+
+Write-Host "== 2/6 清空旧交付包 =="
 if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
 New-Item -ItemType Directory -Path $pkg | Out-Null
 
-Write-Host "== 2/5 复制代码与数据 =="
-Copy-Item (Join-Path $res "code") (Join-Path $pkg "code") -Recurse -Force
+Write-Host "== 3/6 复制代码与官方数据 =="
+$codeDst = Join-Path $pkg "code"
+New-Item -ItemType Directory -Path $codeDst | Out-Null
+foreach ($f in @("core.py", "data_io.py", "fast_kernels.py", "planner.py",
+                 "requirements.txt", "run_real.py", "selftest.py")) {
+    Copy-Item (Join-Path $res "code\$f") $codeDst -Force
+}
 Copy-Item (Join-Path $res "data") (Join-Path $pkg "data") -Recurse -Force
 
-Write-Host "== 3/5 剔除不随包分发的内容 =="
-$drop = @(
-    "code\verifier.py",        # 独立校验器由校验方自行实现
-    "code\run_matrix.py",      # 批量实验工具
-    "code\plotting.py",        # 出图工具
-    "code\export_view.py",     # 回放页生成
-    "code\output\实验矩阵.csv"   # 含校验结论与参照对比
-)
-foreach ($f in $drop) {
-    $p = Join-Path $pkg $f
-    if (Test-Path $p) { Remove-Item $p -Force; Write-Host "   移除 $f" }
-}
-$outDir = Join-Path $pkg "code\output"
-if (Test-Path $outDir) {
-    foreach ($pat in @("metrics_*.json", "fig_*.png", "viewer_*.html")) {
-        Get-ChildItem $outDir -Filter $pat -File -ErrorAction SilentlyContinue |
-            ForEach-Object { Remove-Item $_.FullName -Force; Write-Host "   移除 output\$($_.Name)" }
+$outDst = Join-Path $codeDst "output"
+New-Item -ItemType Directory -Path $outDst | Out-Null
+foreach ($item in $selection) {
+    $tag = $item.tag
+    foreach ($kind in @("plan", "paths")) {
+        $src = Join-Path $res "code\output\${kind}_${tag}.csv"
+        if (-not (Test-Path $src)) { throw "缺少冻结轨迹：$src" }
+        # 包内使用不带 final 的标准标签，便于复跑和校验方识别。
+        $stdTag = "$($item.case)_$($item.N)agv"
+        Copy-Item $src (Join-Path $outDst "${kind}_${stdTag}.csv") -Force
     }
 }
+foreach ($f in @("结果摘要.csv", "成本对比.csv", "性能与内存.csv",
+                 "电量核验.csv", "SHA256SUMS.csv")) {
+    $src = Join-Path $res "code\output\$f"
+    if (Test-Path $src) { Copy-Item $src $outDst -Force }
+}
+$scan = Join-Path $res "code\output\官方档位扫描_official.csv"
+if (Test-Path $scan) {
+    Import-Csv $scan | Select-Object 算例,N,状态,失败项,window,backlog_begin,
+        backlog_end,backlog_final,served,tasks,late,single,last,distance,
+        cell_conf,edge_conf,errors,solve_s,step_max_ms,peak_mem_mb |
+        Export-Csv (Join-Path $outDst "官方档位扫描摘要.csv") -NoTypeInformation -Encoding UTF8
+}
 
-Write-Host "== 4/5 复制文档 =="
+Write-Host "== 4/6 复制文档与版本 =="
 foreach ($f in @("readme.md", "使用说明.md", "赛题要求全景.md")) {
-    Copy-Item (Join-Path (Join-Path $res "文档") $f) $pkg -Force
+    Copy-Item (Join-Path $res "文档\$f") $pkg -Force
 }
 Copy-Item (Join-Path $res "一键运行.bat") $pkg -Force
+Copy-Item (Join-Path $res "最终结果说明.md") (Join-Path $pkg "结果说明.md") -Force
+$gitCommit = (& git -C $root rev-parse HEAD).Trim()
+$gitDescribe = (& git -C $root describe --tags --always --dirty).Trim()
+@"
+version=$version
+git_commit=$gitCommit
+git_describe=$gitDescribe
+data=研究/data/正式实验（官方原始数据，未修改）
+fleet_policy=前 N 台、原始车型配比
+official_n=100/200/300/400/500
+"@ | Set-Content (Join-Path $pkg "VERSION") -Encoding UTF8
+Copy-Item (Join-Path $root "版本记录.md") (Join-Path $pkg "版本记录.md") -Force
 
-# 交付包里不留 Python 缓存
+Write-Host "== 5/6 清理并核对文件 =="
 Get-ChildItem $pkg -Recurse -Directory |
     Where-Object { $_.Name -eq "__pycache__" } |
     ForEach-Object { Remove-Item $_.FullName -Recurse -Force }
+$forbidden = @("verifier.py", "run_matrix.py", "test_verifier.py", "fleet_bench.py",
+               "freeze_final.py", "debug.log", "task_trace")
+foreach ($name in $forbidden) {
+    $hit = Get-ChildItem $pkg -Recurse -File -Filter $name -ErrorAction SilentlyContinue
+    if ($hit) { throw "交付包不应包含 $name" }
+}
+$planCount = (Get-ChildItem $outDst -Filter "plan_*.csv").Count
+$pathCount = (Get-ChildItem $outDst -Filter "paths_*.csv").Count
+if ($planCount -ne 5 -or $pathCount -ne 5) { throw "结果文件数量异常 plan=$planCount paths=$pathCount" }
 
 $size = [math]::Round((Get-ChildItem $pkg -Recurse -File |
         Measure-Object Length -Sum).Sum / 1MB, 1)
 $n = (Get-ChildItem $pkg -Recurse -File | Measure-Object).Count
-Write-Host "   交付包 $n 个文件，$size MB"
+Write-Host "   交付包 $n 个文件，$size MB，5 套 plan/paths"
 
 if ($NoZip) {
     Write-Host "== 已跳过打包（-NoZip）=="
     exit 0
 }
 
-Write-Host "== 5/5 打包 =="
+Write-Host "== 6/6 打包 =="
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path "$pkg\*" -DestinationPath $zip -CompressionLevel Optimal -Force
-
 $zsize = [math]::Round((Get-Item $zip).Length / 1MB, 2)
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+$line = "$version  $hash  $zsize MB  $gitCommit"
+Set-Content (Join-Path $root "交付包SHA256.txt") $line -Encoding UTF8
 Write-Host "   $zip"
 Write-Host "   $zsize MB  SHA256 $hash"
 Write-Host "== 完成 =="
