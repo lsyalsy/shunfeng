@@ -16,7 +16,8 @@ import sys
 import time
 
 from core import Car, Grid
-from data_io import (find_base, load_fleet, load_map, load_tasks, resolve_paths)
+from data_io import (find_base, load_fleet, load_map, load_tasks,
+                     parse_case_tag, resolve_paths, validate_case_tag)
 from planner import Planner
 
 try:
@@ -84,13 +85,33 @@ def main():
                     choices=["original", "omni_first", "all_omni", "all_diff"])
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--viz", type=int, default=0)
-    ap.add_argument("--tag", default="")
+    ap.add_argument("--tag", default="",
+                    help="标准标签须与地图/强度/N一致；任意 N 用 research-* 后缀")
     ap.add_argument("--json", default=None, help="把指标写成 JSON")
-    ap.add_argument("--no-verify", action="store_true")
+    ap.add_argument("--no-verify", action="store_true",
+                    help="只求解和导出；退出码 3 表示未执行独立校验")
     ap.add_argument("--set", action="append", default=[],
                     metavar="KEY=VALUE", help="覆盖 Planner 参数，可重复")
     args = ap.parse_args()
     verify_failed = False
+    verification_state = "passed"
+
+    tag = args.tag or f"{args.map}_{args.case}_{args.agv}agv"
+    parsed_tag = parse_case_tag(tag)
+    if parsed_tag is not None:
+        legal, scope = validate_case_tag(parsed_tag, args.fleet_kind)
+        if not legal:
+            ap.error(f"结果标签 {tag!r} 不合规：{scope}；"
+                     "任意 N/改车型必须使用 research-* 等非官方后缀")
+        tag_map, tag_case, tag_n, _ = parsed_tag
+        if (tag_map, tag_case, tag_n) != (args.map, args.case, args.agv):
+            ap.error(f"标签 {tag!r} 与实际参数 "
+                     f"{args.map}_{args.case}_{args.agv}agv 不一致")
+    else:
+        print(f"[口径] 非标准标签 {tag!r} 只能用于临时调试，"
+              "不会进入正式官方汇总")
+    if args.limit:
+        tag += f"_limit{args.limit}"
 
     base = args.base or find_base(HERE, args.map, args.case)
     mp, tp, fp = resolve_paths(base, args.map, args.case)
@@ -113,15 +134,13 @@ def main():
     cars = [Car(i, sc.agv_id[i], sc.kinds[i], sc.headings[i],
                 sc.starts[i], int(round(4.0 * 3600 * sc.soc0[i])))
             for i in range(len(sc.starts))]
-    pl = Planner(sc, grid, cars, tasks, horizon=SIM_END, **planner_overrides(args.set))
+    overrides = planner_overrides(args.set)
+    pl = Planner(sc, grid, cars, tasks, horizon=SIM_END, **overrides)
     pl.prepare()
     done = pl.dispatch()
     solve_s = time.perf_counter() - t_all
 
     os.makedirs(OUT, exist_ok=True)
-    tag = args.tag or f"{sc.name}_{args.case}_{len(cars)}agv"
-    if args.limit:
-        tag += f"_limit{args.limit}"
     plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
     path_csv = os.path.join(OUT, f"paths_{tag}.csv")
     write_plan(plan_csv, sc.name, args.case, pl.plan_rows)
@@ -142,8 +161,9 @@ def main():
     print(f"路径方案            : {path_csv}")
     print("=" * 78)
 
-    if verify is None:
-        # 未附带校验器时，只按求解结果统计客观指标，不做合规判定
+    if verify is None or args.no_verify:
+        verification_state = "unavailable" if verify is None else "skipped"
+        # 未执行独立校验：只按求解结果统计客观指标，不做合规判定。
         amap = {t.tid: t for t in tasks}
         fin = {r["tid"]: r["finish"] for r in pl.plan_rows}
         big = 10 ** 9
@@ -178,8 +198,33 @@ def main():
         print(f"作业耗电 / 电费     : {work / 3600.0:,.1f} kWh / {e_cost:,.0f} 元")
         print(f"折旧({len(cars)}台,4800s)  : {dep:,.0f} 元")
         print(f"总成本              : {e_cost + dep:,.0f} 元")
+        print(f"[未校验] verification_state={verification_state}；"
+              "本次退出码 3，不得记为“独立校验通过”。")
+        if args.json:
+            # 未校验分支也必须留下状态，避免矩阵把“没有 errors 字段”误判为通过。
+            import json
+            out = dict(served=len(fin), tasks=len(tasks), window=window,
+                       backlog_begin=b0, backlog_end=b1, backlog_final=b2,
+                       late=len(fin) - on_time, last_finish=last,
+                       distance=dist, work_seconds=work,
+                       energy_kwh=work / 3600.0,
+                       cell_conflicts=None, edge_conflicts=None, errors=None,
+                       map=sc.name, case=args.case, agv=len(cars),
+                       omni=n_omni, diff=n_diff, solve_s=solve_s,
+                       max_single_cage=single,
+                       step_mean_ms=sum(steps) / max(len(steps), 1),
+                       step_max_ms=max(steps or [0]),
+                       attempt_max_ms=max(pl.attempt_ms or [0]),
+                       depreciation=dep, electricity=e_cost,
+                       total_cost=e_cost + dep, utilization=util,
+                       tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
+                       planner_overrides=overrides,
+                       verification_state=verification_state,
+                       plan_csv=plan_csv, path_csv=path_csv)
+            with open(args.json, "w", encoding="utf-8") as f:
+                json.dump(out, f, ensure_ascii=False, indent=1)
         print("=" * 78)
-    elif not args.no_verify:
+    else:
         rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
                      warm=WARM, win_end=WIN_END, limit=args.limit,
                      fleet_path=fp, fleet_kind=args.fleet_kind,
@@ -215,6 +260,9 @@ def main():
                 step_max_ms=max(steps or [0]),
                 depreciation=dep, electricity=e_cost, total_cost=e_cost + dep,
                 utilization=util, plan_csv=plan_csv, path_csv=path_csv,
+                tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
+                planner_overrides=overrides,
+                verification_state=verification_state,
                 fail_reasons=pl.fail_reasons,
                 stage_stats=pl.stage_stats,
                 stage_time={k: round(v, 3) for k, v in pl.stage_time.items()},
@@ -268,7 +316,11 @@ def main():
             print("[出图跳过]", e)
 
     print(f"总耗时 {time.perf_counter() - t_all:.1f} s")
-    return 2 if verify_failed else 0
+    if verify_failed:
+        return 2
+    if verification_state != "passed":
+        return 3
+    return 0
 
 
 if __name__ == "__main__":

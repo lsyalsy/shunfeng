@@ -17,7 +17,8 @@ CODE = os.path.abspath(os.path.join(HERE, "..", "code"))
 sys.path.insert(0, CODE)
 
 from data_io import (find_base, load_fleet, load_map,  # noqa: E402
-                     load_tasks, parse_case_tag, resolve_paths)
+                     load_tasks, parse_case_tag, resolve_paths,
+                     validate_case_tag)
 
 OUT = os.path.join(CODE, "output")
 BAT_WS = 4.0 * 3600.0
@@ -30,6 +31,10 @@ def check(tag: str, fleet_kind: str = "original") -> bool:
         print(f"{tag}\n  ✗ 非标准标签，无法解析地图/强度/车数")
         return False
     mp_name, case, agv, variant = parsed
+    legal, scope = validate_case_tag(parsed, fleet_kind)
+    if not legal:
+        print(f"{tag}\n  ✗ {scope}")
+        return False
     base = find_base(CODE, mp_name, case)
     mp, tp, fp = resolve_paths(base, mp_name, case)
     sc = load_map(mp)
@@ -70,8 +75,6 @@ def check(tag: str, fleet_kind: str = "original") -> bool:
 
     ok = (not missing and not late and electric_ok and not duplicate
           and not unknown)
-    scope = ("官方五档/原始配比" if variant == "official"
-             else f"研究变体 {variant}（非官方档位结论）")
     print(f"{tag}  [{scope}]")
     print(f"  送达      {len(done)}/{len(tasks)}"
           f"{'  ✓ 不漏单' if not missing else '  ✗ 缺 ' + str(missing[:3])}"

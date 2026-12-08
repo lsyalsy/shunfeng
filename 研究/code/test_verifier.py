@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from verifier import verify  # noqa: E402
 from core import Grid  # noqa: E402
+from data_io import parse_case_tag, validate_case_tag  # noqa: E402
 
 MAP = {
     "列数": 3, "行数": 3, "障碍物坐标": [],
@@ -163,6 +164,95 @@ class VerifierFaultTests(unittest.TestCase):
                            errors="replace")
         self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("缺少 plan/paths", p.stdout)
+
+
+class ReleaseGateTests(unittest.TestCase):
+    def test_official_tag_requires_official_n(self):
+        for tag in ("M10_3000_153agv", "M10_3000_225agv_official",
+                    "M10_3000_153agv_final"):
+            with self.subTest(tag=tag):
+                legal, _ = validate_case_tag(parse_case_tag(tag))
+                self.assertFalse(legal)
+        for tag in ("M10_3000_200agv_official", "M10_3000_200agv_final"):
+            legal, _ = validate_case_tag(parse_case_tag(tag))
+            self.assertTrue(legal)
+        for tag in ("M10_3000_153agv_research-small",
+                    "M10_3000_153agv_small"):
+            legal, _ = validate_case_tag(parse_case_tag(tag))
+            self.assertTrue(legal)
+
+    def test_check_basic_rejects_nonofficial_official_tag(self):
+        script = os.path.abspath(os.path.join(
+            HERE, "..", "分析脚本", "check_basic.py"))
+        for tag in ("M10_3000_153agv", "M10_3000_225agv_official"):
+            with self.subTest(tag=tag):
+                p = subprocess.run(
+                    [sys.executable, script, "--tags", tag],
+                    cwd=os.path.dirname(script), capture_output=True,
+                    text=True, encoding="utf-8", errors="replace")
+                self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertIn("不在官方五档", p.stdout)
+
+    def test_matrix_rejects_nonofficial_n_before_running(self):
+        script = os.path.join(HERE, "run_matrix.py")
+        p = subprocess.run(
+            [sys.executable, script, "--agv", "153"], cwd=HERE,
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("official 只允许", p.stderr)
+
+    def test_run_real_rejects_tag_parameter_mismatch(self):
+        script = os.path.join(HERE, "run_real.py")
+        p = subprocess.run(
+            [sys.executable, script, "--map", "M10", "--case", "3000",
+             "--agv", "200", "--tag", "M10_4500_200agv_official"],
+            cwd=HERE, capture_output=True, text=True, encoding="utf-8",
+            errors="replace")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("与实际参数", p.stderr)
+
+    def test_run_real_without_verifier_returns_3(self):
+        """用 import blocker 模拟交付包未附带 verifier；只跑 1 单。"""
+        blocker = "\n".join([
+            "import builtins, sys",
+            "_orig = builtins.__import__",
+            "def _block(name, *a, **k):",
+            "    if name == 'verifier':",
+            "        raise ImportError('blocked for test')",
+            "    return _orig(name, *a, **k)",
+            "builtins.__import__ = _block",
+            "import run_real",
+            "sys.exit(run_real.main())",
+        ])
+        tag = "M10_3000_200agv_research-verifygate"
+        for extra in ([], ["--no-verify"]):
+            with self.subTest(extra=extra):
+                p = subprocess.run(
+                    [sys.executable, "-c", blocker, "--map", "M10",
+                     "--case", "3000", "--agv", "200", "--limit", "1",
+                     "--tag", tag] + extra,
+                    cwd=HERE, capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", timeout=120)
+                self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
+                self.assertIn("未校验", p.stdout)
+
+    def test_cmp_ref_failure_is_nonzero(self):
+        script = os.path.abspath(os.path.join(
+            HERE, "..", "分析脚本", "cmp_ref.py"))
+        code = "\n".join([
+            "import sys",
+            "sys.path.insert(0, %r)" % os.path.dirname(script),
+            "import cmp_ref",
+            "m=dict(window=4499,b0=45,b1=45,b2=0,single=300,last=4700,",
+            "       dist=1000000,served=5195,total=5195,late=0,unknown=0,duplicate=0)",
+            "cmp_ref.metrics=lambda tag: (tag, 'M10_4500', m)",
+            "sys.exit(cmp_ref.main(['--tags', 'synthetic_failure']))",
+        ])
+        p = subprocess.run([sys.executable, "-c", code],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("window", p.stdout)
 
 
 class CacheWindowTests(unittest.TestCase):

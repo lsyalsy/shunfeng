@@ -113,13 +113,32 @@ def main():
                   f"按时 {d['on_time_rate']:.2%} 完成 {d['served']}/"
                   f"{d['tasks']} 成本 {d.get('total_cost', 0):.0f} "
                   f"{'达标' if ok else '未达标:' + failed}", flush=True)
-        exists = os.path.exists(CSV_PATH)
-        with open(CSV_PATH, "a", encoding="utf-8-sig", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=COLS, extrasaction="ignore",
-                               lineterminator="\n")
-            if not exists:
-                w.writeheader()
-            w.writerow({k: row.get(k, "") for k in COLS})
+        # 多个实验并行时共享台账；用 OS 文件锁串行化“检查表头+追加一行”。
+        lock_path = CSV_PATH + ".lock"
+        with open(lock_path, "a+b") as lock:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            try:
+                exists = os.path.exists(CSV_PATH) and os.path.getsize(CSV_PATH) > 0
+                with open(CSV_PATH, "a", encoding="utf-8-sig", newline="") as f:
+                    w = csv.DictWriter(f, fieldnames=COLS, extrasaction="ignore",
+                                       lineterminator="\n")
+                    if not exists:
+                        w.writeheader()
+                    w.writerow({k: row.get(k, "") for k in COLS})
+                    f.flush()
+                    os.fsync(f.fileno())
+            finally:
+                if os.name == "nt":
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
 if __name__ == "__main__":

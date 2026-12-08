@@ -47,9 +47,27 @@ foreach ($item in $selection) {
     }
 }
 foreach ($f in @("结果摘要.csv", "成本对比.csv", "性能与内存.csv",
-                 "电量核验.csv", "SHA256SUMS.csv")) {
+                 "电量核验.csv")) {
     $src = Join-Path $res "code\output\$f"
     if (Test-Path $src) { Copy-Item $src $outDst -Force }
+}
+# 研究区 SHA256SUMS 使用 _final 源文件名；包内轨迹是标准标签，必须逐行映射后
+# 重新计算，保证清单中的相对文件名与包内文件一一对应。
+$hashSrc = Join-Path $res "code\output\SHA256SUMS.csv"
+if (Test-Path $hashSrc) {
+    $mapped = foreach ($h in (Import-Csv $hashSrc)) {
+        $stdFile = $h.文件 -replace '_final\.csv$', '.csv'
+        $physical = Join-Path $outDst $stdFile
+        if (-not (Test-Path $physical)) { throw "哈希清单找不到包内文件：$stdFile" }
+        [pscustomobject]@{
+            算例 = $h.算例
+            类型 = $h.类型
+            文件 = $stdFile
+            SHA256 = (Get-FileHash $physical -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+    }
+    $mapped | Export-Csv (Join-Path $outDst "SHA256SUMS.csv") `
+        -NoTypeInformation -Encoding UTF8
 }
 $scan = Join-Path $res "code\output\官方档位扫描_official.csv"
 if (Test-Path $scan) {
@@ -67,6 +85,13 @@ Copy-Item (Join-Path $res "一键运行.bat") $pkg -Force
 Copy-Item (Join-Path $res "最终结果说明.md") (Join-Path $pkg "结果说明.md") -Force
 $gitCommit = (& git -C $root rev-parse HEAD).Trim()
 $gitDescribe = (& git -C $root describe --tags --always --dirty).Trim()
+$gitStatus = (& git -C $root status --porcelain).Trim()
+if ($gitStatus) {
+    throw "工作区存在未提交改动，不能构建正式包：`n$gitStatus`n请先提交并在最终提交上重建。"
+}
+if ($gitDescribe -match "dirty") {
+    throw "Git 版本仍为 dirty：$gitDescribe；请先提交全部正式文件。"
+}
 @"
 version=$version
 git_commit=$gitCommit

@@ -1,23 +1,35 @@
-﻿# -*- coding: utf-8 -*-
-"""逐项对标官方参照方案：任何一项都不能比参照差。"""
+# -*- coding: utf-8 -*-
+"""逐项对标官方参照方案；任何一项比参照差、缺结果或标签非法均返回 1。
+
+    python cmp_ref.py --final
+    python cmp_ref.py --tags M20_4500_500agv_official
+    python cmp_ref.py --all
+
+默认检查 最终选型.json 中的五套正式结果；--all 扫描 output 下全部标准标签。
+里程直接从 paths CSV 的相邻段坐标变化累计，不依赖求解器内部计数。
+"""
 from __future__ import annotations
 
+import argparse
 import csv
 import glob
+import json
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE = os.path.join(HERE, "..", "code")
+RES = os.path.abspath(os.path.join(HERE, ".."))
+CODE = os.path.join(RES, "code")
 sys.path.insert(0, CODE)
 
-from data_io import (find_base, load_map, load_tasks, parse_case_tag,
-                     resolve_paths)  # noqa: E402
+from data_io import (find_base, load_map, load_tasks, parse_case_tag,  # noqa: E402
+                     resolve_paths, validate_case_tag)
 
 OUT = os.path.join(CODE, "output")
+FINAL_DIR = os.path.join(RES, "最终冻结")
 WARM, WIN_END, SIM_END = 600, 4200, 4800
 
-# 官方参照方案指标（来自《赛题要求全景.md》第四节）
+# 官方参照方案指标（来自《赛题要求全景.md》第四节）。
 REF = {
     "M05_4500": dict(window=4500, b0=45, b1=45, single=338, last=4762, dist=1461399),
     "M10_3000": dict(window=3000, b0=45, b1=45, single=338, last=4767, dist=1450112),
@@ -27,11 +39,27 @@ REF = {
 }
 
 
-def metrics(plan_csv: str):
-    tag = os.path.basename(plan_csv)[len("plan_"):-len(".csv")]
+def path_distance(path_csv: str) -> int:
+    """每个相邻路径段的坐标变化计一次移动；等待/取放/转向不计里程。"""
+    previous = {}
+    distance = 0
+    with open(path_csv, encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            v = r["AGV编号"]
+            cell = (int(r["横坐标"]), int(r["纵坐标"]))
+            if v in previous and previous[v] != cell:
+                distance += 1
+            previous[v] = cell
+    return distance
+
+
+def metrics(tag: str):
     parsed = parse_case_tag(tag)
     if parsed is None:
         raise ValueError(f"非标准结果标签：{tag}")
+    legal, scope = validate_case_tag(parsed)
+    if not legal:
+        raise ValueError(scope)
     mp_name, case, _, _ = parsed
     key = f"{mp_name}_{case}"
     base = find_base(CODE, mp_name, case)
@@ -39,55 +67,140 @@ def metrics(plan_csv: str):
     sc = load_map(mp)
     tasks = {t.tid: t for t in load_tasks(sc, tp)}
 
+    plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
+    path_csv = os.path.join(OUT, f"paths_{tag}.csv")
+    if not os.path.isfile(plan_csv) or not os.path.isfile(path_csv):
+        raise FileNotFoundError(f"缺少 plan/paths：{tag}")
+
     fin = {}
     with open(plan_csv, encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
             fin[r["任务编号"]] = int(r["放笼完成时刻(秒)"])
 
     served = len(fin)
-    window = sum(1 for t, f in fin.items() if WARM < f <= WIN_END)
+    window = sum(1 for f in fin.values() if WARM < f <= WIN_END)
     b0 = sum(1 for t in tasks.values() if t.arrive <= WARM < fin.get(t.tid, 10 ** 9))
     b1 = sum(1 for t in tasks.values() if t.arrive <= WIN_END < fin.get(t.tid, 10 ** 9))
     b2 = sum(1 for t in tasks.values() if t.arrive <= SIM_END < fin.get(t.tid, 10 ** 9))
-    single = max((fin[t] - tasks[t].arrive for t in fin), default=0)
+    single = max((fin[t] - tasks[t].arrive for t in fin if t in tasks), default=0)
     last = max(fin.values(), default=0)
-    late = sum(1 for t, f in fin.items() if f > tasks[t].deadline)
+    late = sum(1 for t, f in fin.items() if t in tasks and f > tasks[t].deadline)
+    unknown = sum(1 for t in fin if t not in tasks)
+    duplicate = 0
+    # 重新读取以单独计数重复任务（fin 字典会覆盖重复行）。
+    seen = set()
+    with open(plan_csv, encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            tid = r["任务编号"]
+            if tid in seen:
+                duplicate += 1
+            seen.add(tid)
+    dist = path_distance(path_csv)
     return tag, key, dict(window=window, b0=b0, b1=b1, b2=b2, single=single,
-                          last=last, served=served, total=len(tasks), late=late)
+                         last=last, dist=dist, served=served,
+                         total=len(tasks), late=late, unknown=unknown,
+                         duplicate=duplicate, scope=scope)
 
 
-def main():
+def compare(key: str, m: dict):
+    r = REF[key]
+    checks = {
+        "window": m["window"] >= r["window"],
+        "b0": m["b0"] <= r["b0"],
+        "b1": m["b1"] <= r["b1"],
+        "b2": m["b2"] == 0,
+        "served": m["served"] == m["total"],
+        "late": m["late"] == 0,
+        "unknown": m["unknown"] == 0,
+        "duplicate": m["duplicate"] == 0,
+        "single": m["single"] <= r["single"],
+        "last": m["last"] <= r["last"],
+        "dist": m["dist"] <= r["dist"],
+    }
+    return [k for k, ok in checks.items() if not ok]
+
+
+def final_tags():
+    selection = os.path.join(OUT, "最终选型.json")
+    if os.path.isfile(selection):
+        with open(selection, encoding="utf-8") as f:
+            return [x["tag"] for x in json.load(f).get("selection", [])]
     rows = []
-    for p in sorted(glob.glob(os.path.join(OUT, "plan_*.csv"))):
-        tag = os.path.basename(p)[len("plan_"):-len(".csv")]
-        if parse_case_tag(tag) is None:
-            continue
-        tag, key, m = metrics(p)
-        if key not in REF:
-            continue
-        rows.append((tag, key, m))
+    p = os.path.join(FINAL_DIR, "冻结记录.csv")
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f):
+                if r.get("status") == "pass":
+                    rows.append(f"{r['case']}_{r['N']}agv_final")
+    return rows
 
-    print(f"{'方案':<26}{'窗内':>12}{'期初':>10}{'期末':>10}{'终点':>8}"
-          f"{'最长单笼':>14}{'最后放笼':>14}{'超时':>8}{'缺失':>8}")
-    for tag, key, m in rows:
-        r = REF[key]
-        def cell(v, ref, better_lower=True, w=10):
-            ok = (v <= ref) if better_lower else (v >= ref)
-            return f"{v:>6}{'✓' if ok else '✗'}{'':<3}"
-        print(f"{tag:<26}"
-              f"{cell(m['window'], r['window'], False):>12}"
-              f"{cell(m['b0'], r['b0']):>10}"
-              f"{cell(m['b1'], r['b1']):>10}"
-              f"{m['b2']:>8}"
-              f"{cell(m['single'], r['single']):>14}"
-              f"{cell(m['last'], r['last']):>14}"
-              f"{m['late']:>8}{m['total'] - m['served']:>8}")
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tags", default=None, help="逗号分隔的完整标签")
+    ap.add_argument("--all", action="store_true", help="扫描全部标准标签")
+    ap.add_argument("--final", action="store_true",
+                    help="检查最终选型（默认行为）")
+    ap.add_argument("--json", default=None, help="可选：写出逐项判定 JSON")
+    args = ap.parse_args(argv)
+
+    if args.tags:
+        tags = [x.strip() for x in args.tags.split(",") if x.strip()]
+    elif args.all:
+        tags = sorted(os.path.basename(p)[len("plan_"):-len(".csv")]
+                      for p in glob.glob(os.path.join(OUT, "plan_*.csv"))
+                      if parse_case_tag(os.path.basename(p)[5:-4]) is not None)
+    else:
+        tags = final_tags()
+
+    print(f"{'方案':<30}{'窗内':>10}{'期初':>8}{'期末':>8}{'结束':>8}"
+          f"{'最长单笼':>12}{'最后放笼':>12}{'里程':>12}{'超时':>7}{'缺失':>7}")
+    failures = []
+    report = []
+    for tag in tags:
+        try:
+            tag, key, m = metrics(tag)
+            failed = compare(key, m)
+        except (ValueError, FileNotFoundError, OSError, KeyError) as exc:
+            failures.append((tag, [str(exc)]))
+            print(f"{tag:<30}✗ {exc}")
+            report.append({"tag": tag, "ok": False, "error": str(exc)})
+            continue
+        if failed:
+            failures.append((tag, failed))
+        report.append({"tag": tag, "case": key, "metrics": m,
+                       "failed": failed, "ok": not failed})
+
+        def mark(value, ok, width):
+            return f"{value:>{width - 1}}{'✓' if ok else '✗'}"
+
+        print(f"{tag:<30}"
+              f"{mark(m['window'], m['window'] >= REF[key]['window'], 10):>10}"
+              f"{mark(m['b0'], m['b0'] <= REF[key]['b0'], 8):>8}"
+              f"{mark(m['b1'], m['b1'] <= REF[key]['b1'], 8):>8}"
+              f"{mark(m['b2'], m['b2'] == 0, 8):>8}"
+              f"{mark(round(m['single']), m['single'] <= REF[key]['single'], 12):>12}"
+              f"{mark(m['last'], m['last'] <= REF[key]['last'], 12):>12}"
+              f"{mark(m['dist'], m['dist'] <= REF[key]['dist'], 12):>12}"
+              f"{mark(m['late'], m['late'] == 0, 7):>7}"
+              f"{mark(m['total'] - m['served'], m['served'] == m['total'], 7):>7}")
+        if failed:
+            print(f"  ✗ 未通过项：{','.join(failed)}")
+
     print()
-    print("参照值：")
-    for k, r in REF.items():
-        print(f"  {k:<12}窗内 {r['window']:>5}  期初/期末 {r['b0']}/{r['b1']}  "
-              f"最长单笼 {r['single']:>4}  最后放笼 {r['last']:>5}  里程 {r['dist']:,}")
+    print(f"实际对照 {len(tags)} 套；失败 {len(failures)} 套。")
+    if not tags:
+        print("✗ 没有可检查结果，不能视为通过。")
+        rc = 1
+    else:
+        rc = 1 if failures else 0
+        print("参照对照：" + ("全部不劣于参照" if rc == 0 else "存在退化或缺失"))
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as f:
+            json.dump({"refs": REF, "rows": report, "failures": failures,
+                       "returncode": rc}, f, ensure_ascii=False, indent=1)
+    return rc
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

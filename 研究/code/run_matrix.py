@@ -14,8 +14,10 @@ from __future__ import annotations
 import argparse
 import csv
 import ctypes
+import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -24,6 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.abspath(os.path.join(HERE, ".."))
 OUT = os.path.join(HERE, "output")
 RUNS = os.path.join(RES, "官方档位扫描", "runs")
+from data_io import OFFICIAL_FLEET_SIZES, parse_case_tag, validate_case_tag  # noqa: E402
+from run_real import planner_overrides  # noqa: E402
 PY = sys.executable
 
 CASES = [("M10", "3000"), ("M10", "4500"), ("M10", "6000"),
@@ -67,7 +71,7 @@ COLS = ["算例", "车数", "车型配比", "窗内完成", "吞吐", "积压期
         "参照窗内", "参照最长单笼", "参照最后放笼", "参照里程", "里程降幅",
         "是否全面不输参照"]
 
-SCAN_COLS = ["算例", "N", "口径", "状态", "失败项", "served", "tasks",
+SCAN_COLS = ["算例", "N", "口径", "参数指纹", "状态", "失败项", "served", "tasks",
              "window", "ref_window", "b0", "b1", "bf", "late", "single",
              "ref_single", "last", "ref_last", "distance", "ref_dist",
              "cell_conf", "edge_conf", "errors", "solve_s", "step_max_ms",
@@ -124,16 +128,51 @@ def judge(mp, case, d):
     return not failed, failed
 
 
-def run_one(mp, case, n, variant, overrides, timeout):
-    os.makedirs(RUNS, exist_ok=True)
+def fingerprint(overrides):
+    """规范化 Planner 覆盖参数；__base 只影响数据位置，不改变算法。"""
+    clean = {k: v for k, v in overrides.items() if not k.startswith("__")}
+    try:
+        normalized = planner_overrides([f"{k}={v}" for k, v in clean.items()])
+    except (SystemExit, ValueError, TypeError):
+        normalized = clean
+    return hashlib.sha256(
+        json.dumps(normalized, sort_keys=True, ensure_ascii=False,
+                   separators=(",", ":")).encode("utf-8")).hexdigest()[:16]
+
+
+def stop_process_tree(p):
+    """超时后同时结束 Python 子进程及其可能派生的 Numba/工具进程。"""
+    if p.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       check=False)
+    else:
+        try:
+            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            p.kill()
+    try:
+        p.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+
+
+def run_one(mp, case, n, variant, overrides, timeout, run_tag="", runs_dir=None):
+    runs_dir = runs_dir or RUNS
+    os.makedirs(runs_dir, exist_ok=True)
     name = f"{mp}_{case}_{n}agv_{variant}"
     if overrides:
         suffix = "-".join(f"{k}{v}" for k, v in sorted(overrides.items())
                           if not k.startswith("__"))
         if suffix:
             name += f"_{suffix}"
+    if run_tag:
+        name += f"_{run_tag}"
     js = os.path.join(OUT, f"metrics_{name}.json")
-    log = os.path.join(RUNS, f"{name}.log")
+    log = os.path.join(runs_dir, f"{name}.log")
     if os.path.exists(js):
         os.remove(js)
     cmd = [PY, "-u", os.path.join(HERE, "run_real.py"),
@@ -149,44 +188,69 @@ def run_one(mp, case, n, variant, overrides, timeout):
     status = "ok"
     peak = 0.0
     with open(log, "w", encoding="utf-8") as lf:
+        popen_kwargs = {}
+        if os.name != "nt":
+            popen_kwargs["start_new_session"] = True
         p = subprocess.Popen(cmd, cwd=HERE, stdout=lf,
-                             stderr=subprocess.STDOUT)
-        try:
-            while p.poll() is None:
-                peak = max(peak, peak_working_set_mb(p.pid))
-                time.sleep(0.25)
+                             stderr=subprocess.STDOUT, **popen_kwargs)
+        while p.poll() is None:
+            elapsed = time.perf_counter() - t0
+            if timeout and elapsed > timeout:
+                stop_process_tree(p)
+                status = "timeout"
+                rc = p.returncode if p.returncode is not None else -9
+                break
+            peak = max(peak, peak_working_set_mb(p.pid))
+            time.sleep(min(0.25, max(0.01, timeout - elapsed))
+                       if timeout else 0.25)
+        else:
             rc = p.wait()
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.wait()
-            status = "timeout"
-            rc = -9
+        if status == "ok" and p.returncode is None:
+            rc = p.wait()
     wall = time.perf_counter() - t0
-    peak = max(peak, peak_working_set_mb(p.pid))
     if status == "timeout":
-        return dict(status="timeout", failed="超过限时", solve_s=wall,
-                    peak_mem_mb=peak, json=js, log=log, rc=rc)
+        return dict(status="timeout", failed=f"超过 {timeout:g}s 限时",
+                    solve_s=wall, peak_mem_mb=peak, json=js, log=log, rc=rc)
     if not os.path.exists(js):
         return dict(status="error", failed=f"无指标文件 rc={rc}", solve_s=wall,
                     peak_mem_mb=peak, json=js, log=log, rc=rc)
-    with open(js, encoding="utf-8") as f:
-        d = json.load(f)
+    try:
+        with open(js, encoding="utf-8") as f:
+            d = json.load(f)
+    except (json.JSONDecodeError, OSError) as exc:
+        return dict(status="error", failed=f"指标 JSON 无法读取：{exc}",
+                    solve_s=wall, peak_mem_mb=peak, json=js, log=log, rc=rc)
+    if d.get("verification_state") != "passed" or rc != 0:
+        reason = (f"未执行独立校验(state={d.get('verification_state')},rc={rc})"
+                  if rc == 3 or d.get("verification_state") != "passed"
+                  else f"exit={rc}")
+        return dict(status="error" if rc == 3 else "fail", failed=reason,
+                    d=d, solve_s=d.get("solve_s", wall), peak_mem_mb=peak,
+                    json=js, log=log, rc=rc)
     passed, failed = judge(mp, case, d)
-    # rc=2 表示校验失败；即使 JSON 可解析，也不能标成通过。
-    if rc != 0 and passed:
-        passed, failed = False, failed + [f"exit={rc}"]
+    if not validate_case_tag(parse_case_tag(d.get("tag", name)),
+                             d.get("fleet_kind", "original"))[0]:
+        passed, failed = False, failed + ["结果标签口径非法"]
     return dict(status="pass" if passed else "fail", failed=",".join(failed),
                 d=d, solve_s=d.get("solve_s", wall),
                 peak_mem_mb=peak or d.get("peak_mem_mb", 0),
                 json=js, log=log, rc=rc)
 
 
-def scan_row(mp, case, n, variant, r):
+def relpath_res(path):
+    """同盘保存相对路径；跨盘（常见于临时测试目录）保留绝对路径。"""
+    try:
+        return os.path.relpath(path, RES)
+    except ValueError:
+        return os.path.abspath(path)
+
+
+def scan_row(mp, case, n, variant, r, fp=""):
     d = r.get("d", {})
     ref = BASE[(mp, case)]
     return {
         "算例": f"{mp}_{case}", "N": n, "口径": variant,
-        "状态": r["status"], "失败项": r["failed"],
+        "参数指纹": fp, "状态": r["status"], "失败项": r["failed"],
         "served": d.get("served", ""), "tasks": d.get("tasks", ""),
         "window": d.get("window", ""), "ref_window": ref["window"],
         "b0": d.get("backlog_begin", ""), "b1": d.get("backlog_end", ""),
@@ -201,8 +265,8 @@ def scan_row(mp, case, n, variant, r):
         "solve_s": round(r["solve_s"], 2),
         "step_max_ms": round(d.get("step_max_ms", 0), 1),
         "peak_mem_mb": round(r["peak_mem_mb"], 1),
-        "json": os.path.relpath(r["json"], RES),
-        "log": os.path.relpath(r["log"], RES),
+        "json": relpath_res(r["json"]),
+        "log": relpath_res(r["log"]),
     }
 
 
@@ -230,11 +294,15 @@ def matrix_row(mp, case, n, variant, r):
 
 
 def write_csv(path, cols, rows):
-    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+    """同目录临时文件 + 原子替换，避免中断留下半张汇总表。"""
+    path = os.path.abspath(path)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore",
                            lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
+    os.replace(tmp, path)
 
 
 def main():
@@ -249,7 +317,9 @@ def main():
     ap.add_argument("--set", action="append", default=[],
                     help="覆盖所有配置的 Planner 参数，可重复，如 home_bonus=10")
     ap.add_argument("--resume", action="store_true",
-                    help="跳过扫描表中已有 pass/fail 且 JSON 仍存在的配置")
+                    help="跳过同参数指纹且 JSON 仍存在的 pass/fail 配置")
+    ap.add_argument("--run-tag", default=None,
+                    help="子集/超时测试的隔离标签；默认自动生成，不覆盖主表")
     ap.add_argument("--fleet", default="official",
                     choices=["official", "research-small", "research-safe",
                              "small", "safe"])
@@ -272,87 +342,128 @@ def main():
     for item in args.set or []:
         key, _, raw = item.partition("=")
         common_overrides[key] = raw
+    # 提前验证参数名和类型，避免跑到一半才发现 --set 拼错。
+    planner_overrides(args.set)
     if variant == "official":
+        invalid = [n for n in ([args.agv] if args.agv else OFFICIAL_NS)
+                   if n not in OFFICIAL_FLEET_SIZES]
+        if invalid:
+            ap.error(f"official 只允许 {sorted(OFFICIAL_FLEET_SIZES)}，"
+                     f"收到 {invalid}；任意 N 请使用 research 模式")
         jobs = [(m, c, n, dict(common_overrides)) for m, c in selected
                 for n in ([args.agv] if args.agv else OFFICIAL_NS)]
     else:
         source = (FLEET_RESEARCH_SMALL if variant == "research-small"
                   else FLEET_RESEARCH_SAFE)
-        jobs = [job for job in source if (job[0], job[1]) in selected]
+        jobs = [(m, c, n, {**params, **common_overrides})
+                for m, c, n, params in source if (m, c) in selected]
 
-    scan_path = os.path.join(OUT, f"官方档位扫描_{variant}.csv")
-    matrix_path = os.path.join(OUT, f"实验矩阵_{variant}.csv")
+    full_job_set = (len(jobs) == (25 if variant == "official" else 5)
+                    and all(any(m == mm and c == cc for mm, cc in CASES)
+                            for m, c, _, _ in jobs)
+                    and (variant != "official" or {n for _, _, n, _ in jobs}
+                         == set(OFFICIAL_NS)))
+    selection_sig = hashlib.sha256(json.dumps(
+        sorted((m, c, n, fingerprint(p)) for m, c, n, p in jobs),
+        ensure_ascii=False).encode("utf-8")).hexdigest()[:8]
+    stamp_parts = []
     if common_overrides:
-        stamp = "params-" + "-".join(f"{k}{v}" for k, v in common_overrides.items())
-        scan_path = os.path.join(OUT, f"官方档位扫描_{variant}_{stamp}.csv")
-        matrix_path = os.path.join(OUT, f"实验矩阵_{variant}_{stamp}.csv")
+        stamp_parts.append("params-" + "-".join(
+            f"{k}{v}" for k, v in common_overrides.items()))
+    run_tag = args.run_tag
+    if not full_job_set and not run_tag:
+        run_tag = f"subset-{selection_sig}"
+    if run_tag:
+        clean_tag = "".join(ch for ch in run_tag if ch.isalnum() or ch in "_-")
+        if not clean_tag:
+            ap.error("--run-tag 必须包含字母、数字、下划线或连字符")
+        run_tag = clean_tag
+        stamp_parts.append(run_tag)
+    stamp = ("_" + "_".join(stamp_parts)) if stamp_parts else ""
+    scan_path = os.path.join(OUT, f"官方档位扫描_{variant}{stamp}.csv")
+    matrix_path = os.path.join(OUT, f"实验矩阵_{variant}{stamp}.csv")
 
     def save_progress():
         write_csv(scan_path, SCAN_COLS, scan_rows)
         done_rows = [matrix_row(mp, case, n, variant, r)
-                     for mp, case, n, r in matrix_results]
-        if done_rows:
-            with open(matrix_path, "w", encoding="utf-8-sig", newline="") as f:
-                w = csv.writer(f, lineterminator="\n")
-                w.writerow(COLS)
-                w.writerows(done_rows)
+                     for mp, case, n, r in matrix_results if r.get("d")]
+        tmp = matrix_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(COLS)
+            w.writerows(done_rows)
+        os.replace(tmp, matrix_path)
 
-    # 断点续跑只接受同一口径、同一 N 且 metrics JSON 仍在的完成记录。
+    def identity_ok(mp, case, n, overrides, d, legacy_allowed=False):
+        """恢复前核对算例、N、fleet_kind 和实际 Planner 参数。"""
+        if d.get("map") not in (None, mp) or str(d.get("case", case)) != case:
+            return False
+        if int(d.get("agv", n)) != n:
+            return False
+        if d.get("fleet_kind", "original") != "original":
+            return False
+        if d.get("verification_state") not in (None, "passed"):
+            return False
+        if "planner_overrides" not in d:
+            return legacy_allowed and not overrides
+        want = planner_overrides([f"{k}={v}" for k, v in overrides.items()])
+        return d.get("planner_overrides") == want
+
+    def result_from_json(mp, case, n, js, log, overrides, legacy_allowed=False):
+        with open(js, encoding="utf-8") as f:
+            d = json.load(f)
+        if not identity_ok(mp, case, n, overrides, d, legacy_allowed):
+            raise ValueError("metrics 身份或参数指纹不匹配")
+        passed, failed = judge(mp, case, d)
+        return dict(status="pass" if passed else "fail",
+                    failed=",".join(failed), d=d,
+                    solve_s=d.get("solve_s", 0), peak_mem_mb=0,
+                    json=js, log=log, rc=0)
+
+    # 续跑键包含参数指纹；旧表空指纹只允许恢复默认参数的历史基线。
     prior = {}
     if args.resume and os.path.exists(scan_path):
         with open(scan_path, encoding="utf-8-sig", newline="") as f:
             for row in csv.DictReader(f):
                 if row["状态"] in ("pass", "fail") and row.get("json"):
-                    js_abs = os.path.join(RES, row["json"])
+                    js_abs = os.path.normpath(os.path.join(RES, row["json"]))
                     if os.path.exists(js_abs):
-                        prior[(row["算例"], int(row["N"]), row["口径"])] = row
+                        fp = row.get("参数指纹", "")
+                        prior[(row["算例"], int(row["N"]), fp)] = row
 
     scan_rows, matrix_results = [], []
-    # 先装载历史完成项，保证最终汇总包含本轮未重跑的配置。
-    for (case_name, n, var), row in prior.items():
-        if var != variant:
-            continue
-        if not any(f"{m}_{c}" == case_name and nn == n for m, c, nn, _ in jobs):
-            continue
-        with open(os.path.join(RES, row["json"]), encoding="utf-8") as f:
-            d = json.load(f)
-        r = dict(status=row["状态"], failed=row["失败项"], d=d,
-                 solve_s=d.get("solve_s", float(row.get("solve_s") or 0)),
-                 peak_mem_mb=float(row.get("peak_mem_mb") or 0),
-                 json=os.path.join(RES, row["json"]),
-                 log=os.path.join(RES, row["log"]), rc=0)
-        scan_rows.append(row)
-        matrix_results.append((case_name.split("_")[0],
-                               case_name.split("_")[1], n, r))
-
     for i, (mp, case, n, overrides) in enumerate(jobs, 1):
-        key = (f"{mp}_{case}", n, variant)
-        if key in prior:
-            print(f"[{i}/{len(jobs)}] {key} 已完成，跳过", flush=True)
-            continue
-        existing_js = os.path.join(OUT, f"metrics_{mp}_{case}_{n}agv_{variant}.json")
-        if args.resume and os.path.exists(existing_js):
-            # 上一轮在写汇总前中断时，从已落盘 metrics 恢复，不重跑。
-            with open(existing_js, encoding="utf-8") as f:
-                d = json.load(f)
-            passed, failed = judge(mp, case, d)
-            r = dict(status="pass" if passed else "fail",
-                     failed=",".join(failed), d=d, solve_s=d.get("solve_s", 0),
-                     peak_mem_mb=0, json=existing_js,
-                     log=os.path.join(RUNS, os.path.basename(existing_js)
-                                      .replace("metrics_", "").replace(".json", ".log")),
-                     rc=0)
-            scan_rows.append(scan_row(mp, case, n, variant, r))
-            matrix_results.append((mp, case, n, r))
-            save_progress()
-            print(f"[{i}/{len(jobs)}] {key} 从已有 JSON 恢复：{r['status']}", flush=True)
-            continue
+        fp = fingerprint(overrides)
+        key = (f"{mp}_{case}", n, fp)
+        legacy_key = (f"{mp}_{case}", n, "")
+        old = prior.get(key) or (prior.get(legacy_key) if fp == fingerprint({})
+                                 else None)
+        if old:
+            js_abs = os.path.normpath(os.path.join(RES, old["json"]))
+            try:
+                r = result_from_json(mp, case, n, js_abs,
+                                     os.path.join(RES, old["log"]), overrides,
+                                     legacy_allowed=(old.get("参数指纹", "") == ""))
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                print(f"[{i}/{len(jobs)}] {mp}_{case} N={n} 旧记录不可复用：{exc}",
+                      flush=True)
+            else:
+                row = scan_row(mp, case, n, variant, r, fp)
+                row["peak_mem_mb"] = old.get("peak_mem_mb", row["peak_mem_mb"])
+                row["solve_s"] = old.get("solve_s", row["solve_s"])
+                scan_rows.append(row)
+                matrix_results.append((mp, case, n, r))
+                print(f"[{i}/{len(jobs)}] {mp}_{case} N={n} 已完成，跳过", flush=True)
+                continue
+
+        print(f"[{i}/{len(jobs)}] {mp}_{case} N={n} {variant} fp={fp} ...",
+              flush=True)
         if args.base:
             overrides = dict(overrides, __base=args.base)
-        print(f"[{i}/{len(jobs)}] {mp}_{case} N={n} {variant} ...", flush=True)
-        r = run_one(mp, case, n, variant, overrides, args.timeout)
-        scan_rows.append(scan_row(mp, case, n, variant, r))
-        if r.get("d"):
+        r = run_one(mp, case, n, variant, overrides, args.timeout,
+                    run_tag=run_tag or "")
+        scan_rows.append(scan_row(mp, case, n, variant, r, fp))
+        if r.get("d") and r["status"] in ("pass", "fail"):
             matrix_results.append((mp, case, n, r))
         save_progress()
         print(f"    {r['status']} {r['failed']} solve={r['solve_s']:.1f}s "

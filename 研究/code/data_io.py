@@ -102,6 +102,36 @@ def select_fleet_rows(path: str, max_n: int | None = None,
     return rows
 
 
+OFFICIAL_FLEET_SIZES = frozenset({100, 200, 300, 400, 500})
+
+
+def validate_case_tag(parsed, fleet_kind: str = "original"):
+    """返回 (是否合法, 口径说明)。
+
+    official 必须是官方五档且使用原始配比；任意整数 N 只能显式标记为
+    research-*。这是防误用门槛，不是对轨迹可行性的判断。
+    """
+    if parsed is None:
+        return False, "非标准标签"
+    mp, case, n, variant = parsed
+    if variant in ("official", "final"):
+        if n not in OFFICIAL_FLEET_SIZES:
+            return False, f"N={n} 不在官方五档，不能标记 {variant}"
+        if fleet_kind != "original":
+            return False, "官方原始配比不能使用改车型 fleet_kind"
+        scope = ("官方测试档位/原始配比" if variant == "official"
+                 else "官方五档冻结结果/原始配比")
+        return True, scope
+    if variant.startswith("research-"):
+        return True, f"研究变体 {variant}（非官方档位结论）"
+    # small/safe/home_bonus10 等是历史或参数实验标签，只允许研究用途。
+    if variant in ("small", "safe") or variant.startswith("params-"):
+        return True, f"研究/参数变体 {variant}（非官方档位结论）"
+    if "_" in variant:
+        return True, f"参数实验 {variant}（非官方档位结论）"
+    return False, f"未知口径后缀 {variant}"
+
+
 def parse_case_tag(tag: str):
     """解析 M10_3000_200agv、M10_3000_153agv_research-small 等标准标签。
 
@@ -109,7 +139,7 @@ def parse_case_tag(tag: str):
     非标准实验标签返回 None，调用方不得凭固定下标猜测地图和强度。
     """
     import re
-    m = re.fullmatch(r"(M\d+)_(\d+)_(\d+)agv(?:_([A-Za-z0-9-]+))?", tag)
+    m = re.fullmatch(r"(M\d+)_(\d+)_(\d+)agv(?:_([A-Za-z0-9_-]+))?", tag)
     if not m:
         return None
     return m.group(1), m.group(2), int(m.group(3)), m.group(4) or "official"
