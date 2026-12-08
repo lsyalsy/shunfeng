@@ -223,30 +223,33 @@ def main(argv=None):
         import fitz
         one = os.path.join(RES, "论文", "一页总结.pdf")
         paper = os.path.join(RES, "论文", "赛题1.3_论文.pdf")
+        def check_pdf_margins(doc, label):
+            left_margin = 2.54 * 72 / 2.54
+            page_w, page_h = fitz.paper_size("a4")
+            bad = []
+            for page_no, page in enumerate(doc, 1):
+                for block in page.get_text("dict")["blocks"]:
+                    for line in block.get("lines", []):
+                        x0, y0, x1, y1 = line["bbox"]
+                        if y0 > page_h - left_margin:  # 页脚页码不在正文框内
+                            continue
+                        if (x0 < left_margin - 0.5
+                                or x1 > page_w - left_margin + 0.5
+                                or y0 < left_margin - 0.5
+                                or y1 > page_h - left_margin + 0.5):
+                            bad.append((page_no, tuple(
+                                round(v, 1) for v in line["bbox"])))
+            check(not bad, f"{label} 有 {len(bad)} 行越出 2.54cm 边距：{bad[:3]}")
+
         with fitz.open(one) as doc:
             check(doc.page_count == 1, f"一页总结应为 1 页，实际 {doc.page_count}")
+            check_pdf_margins(doc, "一页总结")
         with fitz.open(paper) as doc:
             check(1 <= doc.page_count <= 20, f"论文页数异常：{doc.page_count}")
             text = "".join(page.get_text() for page in doc)
             for token in ("3002", "4501", "6001", "4503"):
                 check(token in text, f"论文缺少最终结果数字 {token}")
-            # A4、四边 2.54cm；允许 0.5pt 数值误差，不允许标点悬挂到页边距外。
-            left = right = 2.54 * 72 / 2.54
-            page_w, page_h = fitz.paper_size("a4")
-            bad_margin = []
-            for page_no, page in enumerate(doc, 1):
-                for block in page.get_text("dict")["blocks"]:
-                    for line in block.get("lines", []):
-                        x0, y0, x1, y1 = line["bbox"]
-                        # 页码位于 1.25cm 的页脚区，不属于四边 2.54cm 的正文框。
-                        if y0 > page_h - left:
-                            continue
-                        if (x0 < left - 0.5 or x1 > page_w - right + 0.5
-                                or y0 < left - 0.5 or y1 > page_h - left + 0.5):
-                            bad_margin.append((page_no, tuple(
-                                round(v, 1) for v in line["bbox"])))
-            check(not bad_margin, f"论文有 {len(bad_margin)} 行越出 2.54cm 边距："
-                                  f"{bad_margin[:3]}")
+            check_pdf_margins(doc, "论文")
     except ImportError:
         notes.append("未安装 PyMuPDF，跳过 PDF 内容解析")
     except Exception as exc:  # noqa: BLE001
