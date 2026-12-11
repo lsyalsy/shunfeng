@@ -123,6 +123,8 @@ def judge(mp, case, d):
         "dist": d["distance"] <= r["dist"],
         "conflict": d["cell_conflicts"] == 0 and d["edge_conflicts"] == 0,
         "errors": not d.get("errors"),
+        "verification": d.get("verification_state") == "passed",
+        "energy_checked": d.get("energy_checked") is True,
     }
     failed = [k for k, v in checks.items() if not v]
     return not failed, failed

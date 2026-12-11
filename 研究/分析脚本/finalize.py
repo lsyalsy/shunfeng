@@ -77,7 +77,9 @@ def build(tag):
         cars.append(c)
 
     rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
-                 warm=WARM, win_end=WIN_END, limit=None)
+                 warm=WARM, win_end=WIN_END, limit=None,
+                 fleet_path=fp, fleet_n=agv,
+                 expected_case=f"{mp_name}_{case}")
     single = max((fin[t] - tasks[t].arrive for t in fin), default=0)
     n_omni = sc.kinds.count("omni")
     n_diff = sc.kinds.count("diff")

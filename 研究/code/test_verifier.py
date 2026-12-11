@@ -26,15 +26,17 @@ from data_io import (parse_case_tag, validate_case_tag, Task,  # noqa: E402
 MAP = {
     "列数": 3, "行数": 3, "障碍物坐标": [],
     "上料点": [{"编号": "U1", "横坐标": 0, "纵坐标": 0}],
-    "下料点": [{"编号": "D1", "横坐标": 2, "纵坐标": 0}],
+    "下料点": [{"编号": "D1", "横坐标": 2, "纵坐标": 0,
+               "所属发运卡位": "C1"}],
     "发运卡位": [{"编号": "C1", "横坐标": 2, "纵坐标": 1}],
     "充电位": [], "等候格": [],
     "运行参数": {"单笼时限(秒)": 1200, "放笼耗时(秒)": 10,
                "取笼耗时(秒)": {"全向": 16, "差速": 14},
                "旋转耗时(秒)": {"全向": 5, "差速": 2}},
 }
-TASK_HEADER = ["任务编号", "到达时刻(秒)", "发车时刻(秒)", "上料点", "下料点",
-               "发运卡位", "优先级", "最晚完成时刻(秒)"]
+TASK_HEADER = ["任务编号", "到达批次", "发车批次", "到达时刻(秒)", "发车时刻(秒)",
+               "上料点", "下料点", "发运卡位", "流向编号", "优先级",
+               "最晚完成时刻(秒)"]
 PLAN_HEADER = ["算例编号", "任务编号", "AGV编号", "开始空驶时刻(秒)",
                "开始取笼时刻(秒)", "放笼完成时刻(秒)"]
 PATH_HEADER = ["AGV编号", "车型", "起始时刻", "结束时刻", "横坐标", "纵坐标",
@@ -70,7 +72,8 @@ class VerifierFaultTests(unittest.TestCase):
 
     def write_tasks(self, depart):
         self.write_csv(self.task_p, TASK_HEADER,
-                       [["T1", 0, depart, "U1", "D1", "C1", "中", ""]])
+                       [["T1", "B1", "F1", 0, depart, "U1", "D1", "C1",
+                         "C1", "中", ""]])
 
     def write_plan(self, rows=None):
         if rows is None:
@@ -106,14 +109,23 @@ class VerifierFaultTests(unittest.TestCase):
             rows.append(["V001", "全向", t, t, x, y, a, h])
         self.write_csv(self.path_p, PATH_HEADER, rows)
 
-    def write_fleet(self, x, y, head):
+    def write_fleet(self, x, y, head, soc=100):
         self.write_csv(self.fleet_p, FLEET_HEADER,
-                       [["V001", "全向", x, y, head, 100]])
+                       [["V001", "全向", x, y, head, soc]])
 
-    def run_verify(self):
-        return verify(self.map_p, self.task_p, self.plan_p, self.path_p,
-                      horizon=40, warm=5, win_end=35,
-                      fleet_path=self.fleet_p, fleet_n=1)
+    def rewrite_task(self, **changes):
+        with open(self.task_p, encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
+            fields = reader.fieldnames
+        rows[0].update(changes)
+        self.write_csv(self.task_p, fields, [[r[k] for k in fields] for r in rows])
+
+    def run_verify(self, **kwargs):
+        opts = dict(horizon=40, warm=5, win_end=35,
+                    fleet_path=self.fleet_p, fleet_n=1)
+        opts.update(kwargs)
+        return verify(self.map_p, self.task_p, self.plan_p, self.path_p, **opts)
 
     def assert_has_error(self, needle):
         rep = self.run_verify()
@@ -154,6 +166,162 @@ class VerifierFaultTests(unittest.TestCase):
         trace = self.trace + [(2, 0, "wait", 0)] * 5  # 到 t=45，超过 horizon=40
         self.write_paths(trace)
         self.assert_has_error("超出仿真时长")
+
+    def test_tampered_pick_witness_is_error(self):
+        # 轨迹仍在 t=1 到达 U、t=2..17 取笼；把见证改成取笼中间的 t=5。
+        self.write_plan([["T", "T1", "V001", 0, 5, 29]])
+        self.assert_has_error("见证时刻与轨迹不符")
+
+    def test_tampered_finish_witness_is_error(self):
+        self.write_plan([["T", "T1", "V001", 0, 1, 28]])
+        self.assert_has_error("见证时刻与轨迹不符")
+
+    def test_next_task_cannot_start_before_previous_drop_finish(self):
+        self.rewrite_task(**{"任务编号": "T2"})
+        with open(self.task_p, encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
+            fields = reader.fieldnames
+        rows.append(dict(rows[0], 任务编号="T1"))
+        self.write_csv(self.task_p, fields,
+                       [[r[k] for k in fields] for r in rows])
+        row1 = ["T", "T1", "V001", 0, 1, 29]
+        row2 = ["T", "T2", "V001", 20, 1, 29]
+        self.write_plan([row1, row2])
+        self.assert_has_error("提前开启下一任务")
+
+    def test_flow_card_mismatch_is_error(self):
+        self.rewrite_task(**{"流向编号": "C999"})
+        self.assert_has_error("流向")
+
+    def test_drop_card_ownership_mismatch_is_error(self):
+        self.rewrite_task(**{"发运卡位": "C999", "流向编号": "C999"})
+        # C999 本身不存在，也必须在归属/卡位检查中失败。
+        self.assert_has_error("发运卡位")
+
+    def test_arrival_batch_mismatch_is_error(self):
+        header = TASK_HEADER
+        row = ["T1", "B1", "F1", 0, 1000, "U1", "D1", "C1", "C1", "中", ""]
+        row2 = ["T2", "B1", "F2", 1, 1000, "U1", "D1", "C1", "C1", "中", ""]
+        self.write_csv(self.task_p, header, [row, row2])
+        self.write_plan([["T", "T1", "V001", 0, 1, 29]])
+        self.assert_has_error("到达批次")
+
+    def test_low_soc_without_charge_is_error(self):
+        # 初始 1%，仅取放就耗尽；正式规则不允许无充电见证。
+        self.write_fleet(0, 1, "N", soc=1)
+        self.assert_has_error("低电后未充电")
+
+    def test_moving_second_cannot_be_labelled_wait_to_hide_energy(self):
+        trace = [list(item) for item in self.trace]
+        trace[1] = (0, 0, "wait", 0)  # t=1 实际 (0,1)->(0,0)，却标 wait
+        self.write_paths(trace)
+        self.assert_has_error("动作与位移不一致")
+
+    def test_same_cell_cannot_be_labelled_move(self):
+        trace = [list(item) for item in self.trace]
+        trace[30] = (2, 0, "move", 0)
+        self.write_paths(trace)
+        self.assert_has_error("动作与位移不一致")
+
+    def test_soc_over_100_is_input_error(self):
+        self.write_fleet(0, 1, "N", soc=101)
+        self.assert_has_error("初始电量百分比非法")
+
+    def test_dispatch_reserve_is_checked_at_start_zero(self):
+        with open(self.map_p, encoding="utf-8") as f:
+            mp = json.load(f)
+        mp["充电位"] = [{"编号": "E1", "横坐标": 0, "纵坐标": 2}]
+        mp["运行参数"]["满电容量(千瓦时)"] = 0.02  # 72 kWs
+        mp["运行参数"]["低电量触发(%)"] = 0       # 只隔离派单 reserve 检查
+        with open(self.map_p, "w", encoding="utf-8") as f:
+            json.dump(mp, f, ensure_ascii=False)
+        # 45% = 32.4 kWs，任务实际作业 29 秒后仍剩 3.4；但少于
+        # 29 + D(2,0) 到 E1(0,2) 的 4 米预留 = 33 kWs。
+        self.write_fleet(0, 1, "N", soc=45)
+        rep = self.run_verify()
+        self.assertTrue(any("派单电量不足" in e for e in rep["errors"]),
+                        rep["errors"])
+        self.assertFalse(any("低电后未充电" in e for e in rep["errors"]),
+                         rep["errors"])
+
+    def test_case_id_mismatch_is_error(self):
+        rep = self.run_verify(expected_case="OTHER")
+        self.assertTrue(any("算例编号" in e for e in rep["errors"]), rep["errors"])
+
+    def test_missing_path_vehicle_still_occupies_initial_cell(self):
+        # 第二台官方车没有 path 行，应按 (0,0) 全程静止占位。V001 在 t=1
+        # 驶入 (0,0)，必须与这台“隐形停放车”报同格冲突。
+        self.write_csv(
+            self.fleet_p, FLEET_HEADER,
+            [["V001", "全向", 0, 1, "N", 100],
+             ["V002", "全向", 0, 0, "N", 100]])
+        rep = self.run_verify(fleet_n=2)
+        self.assertGreater(rep["cell_conflicts"], 0, rep["errors"])
+
+    def test_energy_unchecked_without_fleet_is_explicit(self):
+        rep = self.run_verify(fleet_path=None)
+        self.assertFalse(rep["energy_checked"])
+        self.assertIsNone(rep["min_soc_pct"])
+
+    def test_failed_verification_marks_json_failed(self):
+        import run_real
+        from unittest import mock
+        with tempfile.TemporaryDirectory(prefix="sf_real_state_") as d:
+            json_path = os.path.join(d, "metrics.json")
+            fake_scene = type("Scene", (), dict(
+                name="M10", nx=3, ny=3, blocked=[], starts=[(0, 0)],
+                agv_id=["V001"], kinds=["omni"], headings=[0], soc0=[1.0]))()
+            fake_grid = type("Grid", (), dict(
+                bfs_time=0, bfs_count=0, astar_count=0, astar_time=0,
+                local_cache_hits=0, local_cache_miss=0,
+                local_cache_evictions=0, local_cache_bytes=0))()
+            fake_car = type("Car", (), dict(
+                kind="omni", agv="V1", dist=0, work=0))()
+            fake_pl = type("Planner", (), dict(
+                prepare=lambda self: None,
+                dispatch=lambda self: 1,
+                step_ms=[], attempt_ms=[], fail_reasons={}, _legfail={},
+                plan_rows=[], unserved=[], stage_stats={}, stage_time={},
+                slow_steps=[], failure_trace={}, task_trace={},
+                path_cache_evictions=0, path_cache_hits=0, field_cache_hits=0))()
+            fake_args = type("Args", (), dict(
+                base=None, map="M10", case="3000", agv=200,
+                fleet_kind="original", limit=1, viz=0,
+                tag="M10_3000_200agv_research-verifygate_limit1",
+                json=json_path, no_verify=False, set=[]))()
+            bad_rep = dict(
+                tasks=1, planned=1, served=1, window=0, warm=0, tail=0,
+                throughput=0, backlog_begin=0, backlog_end=0,
+                backlog_final=0, on_time=1, on_time_rate=1, late=0,
+                beyond_horizon=0, last_finish=1, distance=0,
+                work_seconds=0, energy_kwh=0, energy_checked=True,
+                min_soc_pct=100, charge_seconds=0, blocked_cells=0,
+                cell_conflicts=0, edge_conflicts=0, errors=["synthetic"])
+            argv = ["run_real.py", "--map", "M10", "--case", "3000",
+                    "--agv", "200", "--limit", "1",
+                    "--tag", fake_args.tag, "--json", json_path]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(run_real, "find_base", return_value=d), \
+                    mock.patch.object(run_real, "resolve_paths",
+                                      return_value=("m", "t", "f")), \
+                    mock.patch.object(run_real.os.path, "exists", return_value=True), \
+                    mock.patch.object(run_real, "load_map", return_value=fake_scene), \
+                    mock.patch.object(run_real, "load_fleet", return_value=fake_scene), \
+                    mock.patch.object(run_real, "load_tasks", return_value=[]), \
+                    mock.patch.object(run_real, "Grid", return_value=fake_grid), \
+                    mock.patch.object(run_real, "Car", return_value=fake_car), \
+                    mock.patch.object(run_real, "Planner", return_value=fake_pl), \
+                    mock.patch.object(run_real, "write_plan"), \
+                    mock.patch.object(run_real, "write_paths"), \
+                    mock.patch.object(run_real, "verify", return_value=bad_rep), \
+                    mock.patch.object(run_real, "OUT", d):
+                rc = run_real.main()
+            self.assertEqual(rc, 2)
+            with open(json_path, encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(saved["verification_state"], "failed")
+            self.assertEqual(saved["errors"], ["synthetic"])
 
     def test_check_basic_unknown_tag_fails(self):
         script = os.path.abspath(os.path.join(
@@ -274,7 +442,8 @@ class StrictInputTests(unittest.TestCase):
             with open(p, "w", encoding="utf-8-sig", newline="") as f:
                 w = csv.writer(f)
                 w.writerow(TASK_HEADER)
-                w.writerow(["T1", 0, 200, "U1", "MISSING", "C1", "中", ""])
+                w.writerow(["T1", "B1", "F1", 0, 200, "U1", "MISSING",
+                            "C1", "C1", "中", ""])
             with self.assertRaises(ValueError):
                 load_tasks(sc, p)
 

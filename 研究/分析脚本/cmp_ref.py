@@ -102,6 +102,23 @@ def metrics(tag: str):
                          duplicate=duplicate, scope=scope)
 
 
+def verify_tag(tag: str):
+    """对导出 plan/paths 执行完整独立校验，返回 (report, errors)。"""
+    parsed = parse_case_tag(tag)
+    if parsed is None:
+        raise ValueError(f"非标准结果标签：{tag}")
+    mp_name, case, n, _ = parsed
+    base = find_base(CODE, mp_name, case)
+    mp, tp, fp = resolve_paths(base, mp_name, case)
+    plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
+    path_csv = os.path.join(OUT, f"paths_{tag}.csv")
+    from verifier import verify
+    rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
+                 warm=WARM, win_end=WIN_END, fleet_path=fp,
+                 fleet_n=n, expected_case=f"{mp_name}_{case}")
+    return rep, list(rep["errors"])
+
+
 def compare(key: str, m: dict):
     r = REF[key]
     checks = {
@@ -161,7 +178,22 @@ def main(argv=None):
         try:
             tag, key, m = metrics(tag)
             failed = compare(key, m)
-        except (ValueError, FileNotFoundError, OSError, KeyError) as exc:
+            try:
+                verification, verify_errors = verify_tag(tag)
+                m["cell_conflicts"] = verification["cell_conflicts"]
+                m["edge_conflicts"] = verification["edge_conflicts"]
+                m["energy_checked"] = verification["energy_checked"]
+                m["min_soc_pct"] = verification["min_soc_pct"]
+                if not verification["energy_checked"]:
+                    verify_errors.append("车队电量未核验")
+                if verification["cell_conflicts"] or verification["edge_conflicts"]:
+                    verify_errors.append("存在轨迹冲突")
+                failed.extend(f"verify:{e}" for e in verify_errors)
+            except (ValueError, TypeError, FileNotFoundError, OSError,
+                    KeyError, csv.Error) as exc:
+                failed.append(f"verify:{type(exc).__name__}: {exc}")
+        except (ValueError, TypeError, FileNotFoundError, OSError,
+                KeyError, csv.Error) as exc:
             failures.append((tag, [str(exc)]))
             print(f"{tag:<30}✗ {exc}")
             report.append({"tag": tag, "ok": False, "error": str(exc)})

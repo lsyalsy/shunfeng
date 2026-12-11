@@ -485,19 +485,6 @@ class Reservation:
             for t0, t1, cell in intervals:
                 self.interval_index.setdefault(cell, []).append((t0, t1, me))
 
-    def remove_car_intervals(self, me: int, keep: int = 0):
-        """删除某车第 keep 个之后的占用区间，并重建 occ/索引。
-
-        局部任务链修复只撤销少量车辆；为保持 bytearray 与区间一致，
-        直接从剩余区间重建 occ 和 edges 由 Planner 负责。
-        """
-        intervals = self.car_intervals.get(me, [])
-        kept = intervals[:keep]
-        if len(kept) == len(intervals):
-            return False
-        self.car_intervals[me] = kept
-        self.rebuild_index()
-        return True
 
 
 class Car:

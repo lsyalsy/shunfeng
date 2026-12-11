@@ -61,20 +61,22 @@ def check(tag: str, fleet_kind: str = "original") -> bool:
     missing = [t for t in tasks if t not in done]
     unknown = [t for t in done if t not in tasks]
 
-    work = {}
-    with open(path_csv, encoding="utf-8-sig", newline="") as f:
-        for r in csv.DictReader(f):
-            if r["动作"] == "wait":
-                continue
-            a = r["AGV编号"]
-            work[a] = work.get(a, 0) + (int(r["结束时刻"]) - int(r["起始时刻"]) + 1)
-    worst_agv = max(work, key=work.get) if work else "-"
-    worst_ws = work.get(worst_agv, 0)
-    left_pct = (BAT_WS - worst_ws) / BAT_WS
-    electric_ok = left_pct > LOW
+    # 电量不再用“非等待段行数”粗略替代逐秒能量，也不把未检查当成通过。
+    # 调用完整 verifier 还会复核计划见证、冲突、任务归属和车辆初态。
+    from verifier import verify
+    rep = verify(mp, tp, plan_csv, path_csv, horizon=4800,
+                 warm=600, win_end=4200, fleet_path=fp,
+                 fleet_kind=fleet_kind, fleet_n=agv,
+                 expected_case=f"{mp_name}_{case}")
+    electric_ok = bool(rep["energy_checked"]) and (
+        rep["charge_seconds"] > 0
+        or (rep["min_soc_pct"] is not None
+            and rep["min_soc_pct"] > LOW * 100))
+    left_pct = (rep["min_soc_pct"] / 100.0
+                if rep["min_soc_pct"] is not None else 0.0)
 
     ok = (not missing and not late and electric_ok and not duplicate
-          and not unknown)
+          and not unknown and not rep["errors"])
     print(f"{tag}  [{scope}]")
     print(f"  送达      {len(done)}/{len(tasks)}"
           f"{'  ✓ 不漏单' if not missing else '  ✗ 缺 ' + str(missing[:3])}"
@@ -82,9 +84,13 @@ def check(tag: str, fleet_kind: str = "original") -> bool:
           f"{'' if not unknown else f'  ✗ 未知任务 {len(unknown)} 个'}")
     print(f"  超时      {len(late)} 单"
           f"{'  ✓ 全部按时' if not late else '  ✗ ' + str(late[:3])}")
-    print(f"  电量      最耗电 {worst_agv} 作业 {worst_ws} 秒"
-          f" = {worst_ws / 3600:.2f} kWh，剩余 {left_pct:.1%}"
-          f"（阈值 {LOW:.0%}）{'  ✓ 高于回充阈值' if electric_ok else '  ✗ 会缺电'}")
+    print(f"  电量      全车队最低剩余 {left_pct:.1%}"
+          f"（阈值 {LOW:.0%}）"
+          f"{'  ✓ 高于回充阈值' if electric_ok else '  ✗ 未核验或会缺电'}")
+    if rep["errors"]:
+        print(f"  轨迹/见证  ✗ {len(rep['errors'])} 项，例如 {rep['errors'][:2]}")
+    else:
+        print("  轨迹/见证  ✓ 冲突、计划时刻、任务字段与初态复核通过")
     print(f"  结论      {'通过' if ok else '未通过'}")
     return ok
 

@@ -19,6 +19,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.abspath(os.path.join(HERE, ".."))
 CODE = os.path.join(RES, "code")
+sys.path.insert(0, CODE)
 OUT = os.path.join(CODE, "output")
 DEST = os.path.join(RES, "最终冻结")
 PY = sys.executable
@@ -63,7 +64,15 @@ def sha(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeat", default=None, help="额外复跑一个算例，如 M10_3000")
+    ap.add_argument("--variant", default="final",
+                    help="输出标签后缀；泛化实验应使用 research-*，不得覆盖 final")
+    ap.add_argument("--set", action="append", default=[],
+                    help="透传 Planner 参数，可重复；默认不覆盖任何参数")
     args = ap.parse_args()
+    if args.variant != "final" and not args.variant.startswith("research-"):
+        raise SystemExit("非 final 输出必须使用 research-* 后缀")
+    from run_real import planner_overrides
+    planner_overrides(args.set)  # 提前校验参数名和类型
     os.makedirs(DEST, exist_ok=True)
     rows = []
     jobs = list(CASES)
@@ -72,11 +81,16 @@ def main():
             if f"{job[0]}_{job[1]}" == args.repeat:
                 jobs.append(job)
     for idx, (mp, case, n) in enumerate(jobs, 1):
-        name = f"{mp}_{case}_{n}agv_final"
-        js = os.path.join(DEST, f"metrics_{name}.json")
-        log = os.path.join(DEST, f"{name}.log")
+        name = f"{mp}_{case}_{n}agv_{args.variant}"
+        out_dir = DEST if args.variant == "final" else os.path.join(
+            RES, "泛化实验", "formal")
+        os.makedirs(out_dir, exist_ok=True)
+        js = os.path.join(out_dir, f"metrics_{name}.json")
+        log = os.path.join(out_dir, f"{name}.log")
         cmd = [PY, "-u", "run_real.py", "--map", mp, "--case", case,
                "--agv", str(n), "--tag", name, "--json", js]
+        for item in args.set:
+            cmd.extend(["--set", item])
         env = dict(os.environ, PYTHONHASHSEED="0")
         print(f"[{idx}/{len(jobs)}] {name}", flush=True)
         t0 = time.perf_counter()
@@ -129,7 +143,9 @@ def main():
         print(f"  {status} solve={row['solve_s']}s peak={row['peak_mb']}MB "
               f"window={row['window']} late={row['late']} "
               f"stepmax={row['step_max']} attemptmax={row['attempt_max']}", flush=True)
-        with open(os.path.join(DEST, "冻结记录.csv"), "w",
+        record_name = ("冻结记录.csv" if args.variant == "final"
+                       else f"冻结记录_{args.variant}.csv")
+        with open(os.path.join(out_dir, record_name), "w",
                   encoding="utf-8-sig", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[-1]),
                                lineterminator="\n")

@@ -72,11 +72,13 @@ def main():
 
     # 校验器要读官方地图格式，这里用同一张图写出最小 JSON
     import json
+    d_card = {t.d_id: t.card for t in tasks}
     mp = {"列数": sc.nx, "行数": sc.ny,
           "障碍物坐标": [[x, y] for (x, y) in sc.blocked],
           "上料点": [{"编号": k, "横坐标": v[0], "纵坐标": v[1]}
                      for k, v in sc.upoints.items()],
-          "下料点": [{"编号": k, "横坐标": v[0], "纵坐标": v[1]}
+          "下料点": [{"编号": k, "横坐标": v[0], "纵坐标": v[1],
+                      "所属发运卡位": d_card.get(k, "C%03d" % int(k[1:]))}
                      for k, v in sc.dpoints.items()],
           "发运卡位": [{"编号": k, "横坐标": v[0], "纵坐标": v[1]}
                        for k, v in sc.cards.items()],
@@ -88,10 +90,12 @@ def main():
     import csv
     with open(task_csv, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["任务编号", "到达时刻(秒)", "发车时刻(秒)", "上料点", "下料点",
-                    "发运卡位", "优先级", "最晚完成时刻(秒)"])
+        w.writerow(["任务编号", "到达批次", "发车批次", "到达时刻(秒)",
+                    "发车时刻(秒)", "上料点", "下料点", "发运卡位", "流向编号",
+                    "优先级", "最晚完成时刻(秒)"])
         for t in tasks:
-            w.writerow([t.tid, t.arrive, t.depart, t.u_id, t.d_id, t.card,
+            w.writerow([t.tid, "B_" + t.tid, "F_" + t.tid,
+                        t.arrive, t.depart, t.u_id, t.d_id, t.card, t.flow,
                         t.priority, "" if t.latest is None else t.latest])
 
     print(f"调度计划 {plan_csv}")

@@ -1,0 +1,173 @@
+{
+ "refs": {
+  "M05_4500": {
+   "window": 4500,
+   "b0": 45,
+   "b1": 45,
+   "single": 338,
+   "last": 4762,
+   "dist": 1461399
+  },
+  "M10_3000": {
+   "window": 3000,
+   "b0": 45,
+   "b1": 45,
+   "single": 338,
+   "last": 4767,
+   "dist": 1450112
+  },
+  "M10_4500": {
+   "window": 4500,
+   "b0": 45,
+   "b1": 45,
+   "single": 371,
+   "last": 4762,
+   "dist": 1450112
+  },
+  "M10_6000": {
+   "window": 6000,
+   "b0": 45,
+   "b1": 45,
+   "single": 338,
+   "last": 4767,
+   "dist": 1450112
+  },
+  "M20_4500": {
+   "window": 4500,
+   "b0": 45,
+   "b1": 45,
+   "single": 601,
+   "last": 4764,
+   "dist": 1439895
+  }
+ },
+ "rows": [
+  {
+   "tag": "M10_3000_200agv_research-audit2",
+   "case": "M10_3000",
+   "metrics": {
+    "window": 3002,
+    "b0": 38,
+    "b1": 36,
+    "b2": 0,
+    "single": 284.0,
+    "last": 4762,
+    "dist": 457214,
+    "served": 3695,
+    "total": 3695,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-audit2（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 68.819
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M10_4500_300agv_research-audit2",
+   "case": "M10_4500",
+   "metrics": {
+    "window": 4502,
+    "b0": 41,
+    "b1": 39,
+    "b2": 0,
+    "single": 289.0,
+    "last": 4743,
+    "dist": 697704,
+    "served": 5195,
+    "total": 5195,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-audit2（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 69.583
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M10_6000_400agv_research-audit2",
+   "case": "M10_6000",
+   "metrics": {
+    "window": 6003,
+    "b0": 35,
+    "b1": 32,
+    "b2": 0,
+    "single": 279.0,
+    "last": 4730,
+    "dist": 846438,
+    "served": 6695,
+    "total": 6695,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-audit2（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 72.389
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M05_4500_300agv_research-audit2",
+   "case": "M05_4500",
+   "metrics": {
+    "window": 4500,
+    "b0": 39,
+    "b1": 39,
+    "b2": 0,
+    "single": 288.0,
+    "last": 4728,
+    "dist": 661802,
+    "served": 5195,
+    "total": 5195,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-audit2（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 70.083
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M20_4500_300agv_research-audit2",
+   "case": "M20_4500",
+   "metrics": {
+    "window": 4500,
+    "b0": 40,
+    "b1": 40,
+    "b2": 0,
+    "single": 280.0,
+    "last": 4723,
+    "dist": 684881,
+    "served": 5195,
+    "total": 5195,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-audit2（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 71.847
+   },
+   "failed": [],
+   "ok": true
+  }
+ ],
+ "failures": [],
+ "returncode": 0
+}

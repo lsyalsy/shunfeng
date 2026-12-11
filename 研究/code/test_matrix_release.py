@@ -64,6 +64,32 @@ class MatrixTimeoutTests(unittest.TestCase):
             self.assertLess(time.monotonic() - started, 5)
 
 
+class JudgeVerificationTests(unittest.TestCase):
+    def good_metrics(self):
+        r = run_matrix.BASE[("M10", "3000")]
+        return dict(window=r["window"], backlog_begin=r["b0"],
+                    backlog_end=r["b1"], backlog_final=0,
+                    served=3695, tasks=3695, late=0,
+                    max_single_cage=r["single"], last_finish=r["last"],
+                    distance=r["dist"], cell_conflicts=0,
+                    edge_conflicts=0, errors=[],
+                    verification_state="passed", energy_checked=True)
+
+    def test_missing_verification_state_fails_closed(self):
+        d = self.good_metrics()
+        passed, failed = run_matrix.judge("M10", "3000", d)
+        self.assertTrue(passed, failed)
+        del d["verification_state"]
+        passed, failed = run_matrix.judge("M10", "3000", d)
+        self.assertFalse(passed)
+        self.assertIn("verification", failed)
+        d["verification_state"] = "passed"
+        del d["energy_checked"]
+        passed, failed = run_matrix.judge("M10", "3000", d)
+        self.assertFalse(passed)
+        self.assertIn("energy_checked", failed)
+
+
 class MatrixIsolationTests(unittest.TestCase):
     def test_subset_name_and_resume_fingerprint(self):
         """用 --help 之外的纯函数检查：不同参数指纹不同，合法参数可规范化。"""

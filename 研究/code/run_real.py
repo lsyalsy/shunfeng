@@ -142,17 +142,22 @@ def main():
     pl.prepare()
     done = pl.dispatch()
     solve_s = time.perf_counter() - t_all
+    t_export = time.perf_counter()
 
     os.makedirs(OUT, exist_ok=True)
     plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
     path_csv = os.path.join(OUT, f"paths_{tag}.csv")
     write_plan(plan_csv, sc.name, args.case, pl.plan_rows)
     write_paths(path_csv, cars)
+    export_s = time.perf_counter() - t_export
+    t_verify = time.perf_counter()
 
     steps = pl.step_ms
     print("=" * 78)
     print(f"求解耗时            : {solve_s:.1f} s"
           f"（含距离场 {grid.bfs_time:.1f}s / {grid.bfs_count} 次 BFS）")
+    print(f"导出耗时            : {export_s:.1f} s；"
+          f"独立校验从 {time.perf_counter() - t_verify:.1f} s 前开始")
     print(f"调度完成            : {done}/{len(tasks)}，未完成 {len(pl.unserved)}")
     if pl.fail_reasons:
         print(f"失败原因            : {pl.fail_reasons}")
@@ -165,6 +170,7 @@ def main():
     print("=" * 78)
 
     if verify is None or args.no_verify:
+        verify_s = None
         verification_state = "unavailable" if verify is None else "skipped"
         # 未执行独立校验：只按求解结果统计客观指标，不做合规判定。
         amap = {t.tid: t for t in tasks}
@@ -214,6 +220,7 @@ def main():
                        cell_conflicts=None, edge_conflicts=None, errors=None,
                        map=sc.name, case=args.case, agv=len(cars),
                        omni=n_omni, diff=n_diff, solve_s=solve_s,
+                       export_s=export_s, verify_s=None,
                        max_single_cage=single,
                        step_mean_ms=sum(steps) / max(len(steps), 1),
                        step_max_ms=max(steps or [0]),
@@ -231,7 +238,13 @@ def main():
         rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
                      warm=WARM, win_end=WIN_END, limit=args.limit,
                      fleet_path=fp, fleet_kind=args.fleet_kind,
-                     fleet_n=args.agv)
+                     fleet_n=args.agv,
+                     expected_case=f"{sc.name}_{args.case}")
+        if rep["errors"]:
+            # 必须在写 JSON 之前更新；不能只在控制台打印后把状态留在 passed。
+            verify_failed = True
+            verification_state = "failed"
+        verify_s = time.perf_counter() - t_verify
         dep = (120000 * n_omni + 100000 * n_diff) * (SIM_END / 3600.0) / 12000.0
         e_cost = rep["energy_kwh"] * 0.8
         util = rep["work_seconds"] / (SIM_END * max(len(cars), 1))
@@ -244,6 +257,8 @@ def main():
             out.update(dict(
                 map=sc.name, case=args.case, agv=len(cars),
                 omni=n_omni, diff=n_diff, solve_s=solve_s,
+                export_s=export_s, verify_s=verify_s,
+                total_before_plot_s=time.perf_counter() - t_all,
                 bfs=grid.bfs_count, bfs_s=grid.bfs_time,
                 astar=grid.astar_count, astar_s=grid.astar_time,
                 local_cache_hits=grid.local_cache_hits,

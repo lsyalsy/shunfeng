@@ -48,14 +48,14 @@
 项目专用 Python 环境：
 
 ```powershell
-& "C:\Users\lsy\.conda\envs\Shunfeng_env\python.exe" --version
+& "D:\SoftWare\Anaconda\anaconda\envs\Shunfeng_env\python.exe" --version
 ```
 
 完整算例在 `研究/code` 下运行，例如：
 
 ```powershell
 $env:PYTHONHASHSEED = "0"
-& "C:\Users\lsy\.conda\envs\Shunfeng_env\python.exe" run_real.py `
+& "D:\SoftWare\Anaconda\anaconda\envs\Shunfeng_env\python.exe" run_real.py `
   --map M10 --case 3000 --agv 200 --tag rerun_M10_3000
 ```
 
@@ -64,10 +64,10 @@ $env:PYTHONHASHSEED = "0"
 发布前检查：
 
 ```powershell
-& "C:\Users\lsy\.conda\envs\Shunfeng_env\python.exe" "研究\分析脚本\check_release.py"
-& "C:\Users\lsy\.conda\envs\Shunfeng_env\python.exe" "研究\分析脚本\cmp_ref.py" --final
-& "C:\Users\lsy\.conda\envs\Shunfeng_env\python.exe" "研究\code\test_verifier.py"
-& "C:\Users\lsy\.conda\envs\Shunfeng_env\python.exe" "研究\code\test_matrix_release.py"
+& "D:\SoftWare\Anaconda\anaconda\envs\Shunfeng_env\python.exe" "研究\分析脚本\check_release.py"
+& "D:\SoftWare\Anaconda\anaconda\envs\Shunfeng_env\python.exe" "研究\分析脚本\cmp_ref.py" --final
+& "D:\SoftWare\Anaconda\anaconda\envs\Shunfeng_env\python.exe" "研究\code\test_verifier.py"
+& "D:\SoftWare\Anaconda\anaconda\envs\Shunfeng_env\python.exe" "研究\code\test_matrix_release.py"
 ```
 
 `153/160/225/227/335/340/220/221/261/263` 等任意整数 N 仅用于明确标识的研究实验，不是官方测试档位，也不进入正式最小车数结论。
