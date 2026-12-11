@@ -163,7 +163,12 @@ def main():
                         r["dist"], f"{rep['distance_drop']:.1%}",
                         "是" if ok else "否"])
     print("已写出 实验矩阵.csv")
+    failed = sum(1 for row in rows if not row[-1])
+    if failed:
+        print(f"有 {failed} 套结果未全面达到参照要求，退出码 1")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

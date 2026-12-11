@@ -61,6 +61,20 @@ def sha(path):
     return h.hexdigest()
 
 
+def write_freeze_record(out_dir, record_name, rows):
+    """完整写出所有行；成功/失败行字段不同也不能丢列或崩溃。"""
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, record_name)
+    fields = list(dict.fromkeys(k for row in rows for k in row))
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields, restval="",
+                           lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, path)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeat", default=None, help="额外复跑一个算例，如 M10_3000")
@@ -115,6 +129,9 @@ def main():
             print(f"  进程失败 rc={rc}，见 {log}", flush=True)
             rows.append(dict(case=f"{mp}_{case}", N=n, status="error", rc=rc,
                              wall_s=wall, peak_mb=peak))
+            record_name = ("冻结记录.csv" if args.variant == "final"
+                           else f"冻结记录_{args.variant}.csv")
+            write_freeze_record(out_dir, record_name, rows)
             continue
         d = json.load(open(js, encoding="utf-8"))
         status = "pass" if rc == 0 and not d.get("errors") and d["late"] == 0 \
@@ -145,12 +162,7 @@ def main():
               f"stepmax={row['step_max']} attemptmax={row['attempt_max']}", flush=True)
         record_name = ("冻结记录.csv" if args.variant == "final"
                        else f"冻结记录_{args.variant}.csv")
-        with open(os.path.join(out_dir, record_name), "w",
-                  encoding="utf-8-sig", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[-1]),
-                               lineterminator="\n")
-            w.writeheader()
-            w.writerows(rows)
+        write_freeze_record(out_dir, record_name, rows)
     return 0 if all(r["status"] == "pass" for r in rows) else 2
 
 

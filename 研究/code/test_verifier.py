@@ -305,6 +305,8 @@ class VerifierFaultTests(unittest.TestCase):
                     mock.patch.object(run_real, "find_base", return_value=d), \
                     mock.patch.object(run_real, "resolve_paths",
                                       return_value=("m", "t", "f")), \
+                    mock.patch.object(run_real, "dataset_identity",
+                                      return_value={"sha256": "test"}), \
                     mock.patch.object(run_real.os.path, "exists", return_value=True), \
                     mock.patch.object(run_real, "load_map", return_value=fake_scene), \
                     mock.patch.object(run_real, "load_fleet", return_value=fake_scene), \

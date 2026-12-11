@@ -7,6 +7,7 @@ OLD/*
 !OLD/README.md
 
 # 打包产物：由 研究/构建交付包.ps1 生成，不入库
+.package-tmp/
 顺丰杯_赛题1.3_交付包.zip
 交付包/
 交付包SHA256.txt
@@ -42,6 +43,9 @@ __pycache__/
 研究/泛化实验/*/
 !研究/泛化实验/formal/
 !研究/泛化实验/portfolio5final/
+# 白名单只保留摘要；每个回合目录中的 plan/paths 仍按大轨迹忽略。
+研究/泛化实验/portfolio5final/*
+!研究/泛化实验/portfolio5final/*.json
 
 # 本地论文/排版工具目录，不参与源码交付
 .tools/

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 from dataclasses import dataclass, field
@@ -251,6 +252,20 @@ def find_base(here: str, map_name: str = "M10", case: str = "3000") -> str:
     hits = glob.glob(os.path.join(here, "..", "**", "赛题1.3配套材料"),
                      recursive=True)
     return os.path.abspath(hits[0]) if hits else "."
+
+
+def dataset_identity(mp: str, tp: str, fp: str) -> dict:
+    """返回三件套的可审计内容身份，供续跑/发布核对，不读取无关文件。"""
+    digest = hashlib.sha256()
+    files = {}
+    for role, path in (("map", mp), ("tasks", tp), ("fleet", fp)):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(8 << 20), b""):
+                h.update(block)
+        digest.update(role.encode("ascii") + b"\0" + h.digest())
+        files[role] = {"path": os.path.abspath(path), "sha256": h.hexdigest()}
+    return {"sha256": digest.hexdigest(), "files": files}
 
 
 def resolve_paths(base: str, map_name: str, case: str):

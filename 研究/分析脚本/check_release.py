@@ -78,6 +78,36 @@ def load_metrics(path):
         return json.load(f)
 
 
+def parse_version_text(text):
+    values = {}
+    for line in text.lstrip("\ufeff").splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            values[key.strip()] = value.strip()
+    return values
+
+
+def check_version_identity(text, head=None, describe=None):
+    """核对版本字段；发布模式还必须匹配当前 HEAD/tag。"""
+    v = parse_version_text(text)
+    check(v.get("version") == "v1.3.0-official", "版本号不是 v1.3.0-official")
+    if head is not None:
+        check(v.get("git_commit") == head, "VERSION git_commit 与当前 HEAD 不一致")
+    if describe is not None:
+        check(v.get("git_describe") == describe,
+              f"VERSION git_describe 应为 {describe}")
+    return v
+
+
+def version_tuple(values):
+    return tuple(values.get(k) for k in ("version", "git_commit", "git_describe"))
+
+
+def check_same_package_version(dir_values, zip_values):
+    left, right = version_tuple(dir_values), version_tuple(zip_values)
+    check(left == right, f"ZIP 与解压目录 VERSION 不一致：{left} != {right}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--allow-dirty", action="store_true",
@@ -288,10 +318,10 @@ def main(argv=None):
         if os.path.isfile(version_path):
             vtext = open(version_path, encoding="utf-8-sig").read()
             if not args.allow_dirty:
-                check(f"git_commit={head}" in vtext, "包内 VERSION 不是当前 HEAD")
-                check(f"git_describe={describe}" in vtext,
-                      f"包内 VERSION describe 应为 {describe}")
-            check("version=v1.3.0-official" in vtext, "包内版本号错误")
+                pkg_version = check_version_identity(vtext, head, describe)
+            else:
+                pkg_version = check_version_identity(vtext)
+            pkg_identity = version_tuple(pkg_version)
 
         files = []
         for base, _, names in os.walk(pkg):
@@ -368,6 +398,18 @@ def main(argv=None):
                                   f"ZIP 扫描 {r.get('算例')} N={r.get('N')} {col} 为空")
                 version_name = next((n for n in names if n.endswith("VERSION")), None)
                 check(version_name is not None, "ZIP 缺 VERSION")
+                if version_name:
+                    zvals = parse_version_text(
+                        zf.read(version_name).decode("utf-8-sig"))
+                    if not args.allow_dirty:
+                        check_version_identity(
+                            zf.read(version_name).decode("utf-8-sig"),
+                            head, describe)
+                    else:
+                        check_version_identity(
+                            zf.read(version_name).decode("utf-8-sig"))
+                    if 'pkg_identity' in locals():
+                        check_same_package_version(pkg_version, zvals)
         sha_path = os.path.join(ROOT, "交付包SHA256.txt")
         check(os.path.isfile(sha_path), "根目录缺 交付包SHA256.txt")
         if os.path.isfile(sha_path):

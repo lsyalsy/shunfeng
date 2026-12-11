@@ -16,8 +16,9 @@ import sys
 import time
 
 from core import Car, Grid
-from data_io import (find_base, load_fleet, load_map, load_tasks,
-                     parse_case_tag, resolve_paths, validate_case_tag)
+from data_io import (dataset_identity, find_base, load_fleet, load_map,
+                     load_tasks, parse_case_tag, resolve_paths,
+                     validate_case_tag)
 from planner import Planner
 
 try:
@@ -122,6 +123,7 @@ def main():
         if not os.path.exists(p):
             print("找不到文件:", p)
             return 1
+    data_identity = dataset_identity(mp, tp, fp)
 
     t_all = time.perf_counter()
     sc = load_map(mp)
@@ -228,7 +230,7 @@ def main():
                        depreciation=dep, electricity=e_cost,
                        total_cost=e_cost + dep, utilization=util,
                        tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
-                       planner_overrides=overrides,
+                       planner_overrides=overrides, dataset=data_identity,
                        verification_state=verification_state,
                        plan_csv=plan_csv, path_csv=path_csv)
             with open(args.json, "w", encoding="utf-8") as f:
@@ -279,7 +281,7 @@ def main():
                 depreciation=dep, electricity=e_cost, total_cost=e_cost + dep,
                 utilization=util, plan_csv=plan_csv, path_csv=path_csv,
                 tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
-                planner_overrides=overrides,
+                planner_overrides=overrides, dataset=data_identity,
                 verification_state=verification_state,
                 fail_reasons=pl.fail_reasons,
                 stage_stats=pl.stage_stats,

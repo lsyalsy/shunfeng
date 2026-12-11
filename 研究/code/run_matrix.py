@@ -26,7 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.abspath(os.path.join(HERE, ".."))
 OUT = os.path.join(HERE, "output")
 RUNS = os.path.join(RES, "官方档位扫描", "runs")
-from data_io import OFFICIAL_FLEET_SIZES, parse_case_tag, validate_case_tag  # noqa: E402
+from data_io import (OFFICIAL_FLEET_SIZES, dataset_identity, find_base,
+                     parse_case_tag, resolve_paths, validate_case_tag)  # noqa: E402
 from run_real import planner_overrides  # noqa: E402
 PY = sys.executable
 
@@ -130,16 +131,59 @@ def judge(mp, case, d):
     return not failed, failed
 
 
-def fingerprint(overrides):
-    """规范化 Planner 覆盖参数；__base 只影响数据位置，不改变算法。"""
+def fingerprint(overrides, dataset_sha256=None):
+    """规范化参数；显式自定义数据集时，把内容身份纳入续跑指纹。
+
+    默认官方数据且未提供哈希时保持旧指纹，兼容历史扫描表。路径字符串本身
+    不参与哈希：同一数据换目录不应失效，不同目录的不同数据也不能复用。
+    """
     clean = {k: v for k, v in overrides.items() if not k.startswith("__")}
     try:
         normalized = planner_overrides([f"{k}={v}" for k, v in clean.items()])
     except (SystemExit, ValueError, TypeError):
         normalized = clean
+    if dataset_sha256:
+        normalized = dict(normalized, __dataset_sha256=dataset_sha256)
     return hashlib.sha256(
         json.dumps(normalized, sort_keys=True, ensure_ascii=False,
                    separators=(",", ":")).encode("utf-8")).hexdigest()[:16]
+
+
+def matrix_dataset_hash(mp, case, base=None):
+    """读取当前算例三件套内容身份；默认路径也可用于校验新 metrics。"""
+    base = base or find_base(HERE, mp, case)
+    paths = resolve_paths(base, mp, case)
+    return dataset_identity(*paths)["sha256"]
+
+
+def identity_ok(mp, case, n, overrides, d, legacy_allowed=False,
+                dataset_sha256=None, require_dataset=False):
+    """恢复前核对算例、N、车型、参数和数据集内容身份。"""
+    if d.get("map") not in (None, mp) or str(d.get("case", case)) != case:
+        return False
+    try:
+        if int(d.get("agv", n)) != n:
+            return False
+    except (TypeError, ValueError):
+        return False
+    if d.get("fleet_kind", "original") != "original":
+        return False
+    if d.get("verification_state") not in (None, "passed"):
+        return False
+    got_dataset = (d.get("dataset") or {}).get("sha256")
+    if require_dataset and not got_dataset:
+        return False
+    if dataset_sha256 and got_dataset and got_dataset != dataset_sha256:
+        return False
+    if "planner_overrides" not in d:
+        return legacy_allowed and not overrides
+    planner_args = {k: v for k, v in overrides.items()
+                    if not k.startswith("__")}
+    try:
+        want = planner_overrides([f"{k}={v}" for k, v in planner_args.items()])
+    except (SystemExit, ValueError, TypeError):
+        return False
+    return d.get("planner_overrides") == want
 
 
 def stop_process_tree(p):
@@ -396,26 +440,13 @@ def main():
             w.writerows(done_rows)
         os.replace(tmp, matrix_path)
 
-    def identity_ok(mp, case, n, overrides, d, legacy_allowed=False):
-        """恢复前核对算例、N、fleet_kind 和实际 Planner 参数。"""
-        if d.get("map") not in (None, mp) or str(d.get("case", case)) != case:
-            return False
-        if int(d.get("agv", n)) != n:
-            return False
-        if d.get("fleet_kind", "original") != "original":
-            return False
-        if d.get("verification_state") not in (None, "passed"):
-            return False
-        if "planner_overrides" not in d:
-            return legacy_allowed and not overrides
-        want = planner_overrides([f"{k}={v}" for k, v in overrides.items()])
-        return d.get("planner_overrides") == want
-
-    def result_from_json(mp, case, n, js, log, overrides, legacy_allowed=False):
+    def result_from_json(mp, case, n, js, log, overrides, legacy_allowed=False,
+                         dataset_sha256=None, require_dataset=False):
         with open(js, encoding="utf-8") as f:
             d = json.load(f)
-        if not identity_ok(mp, case, n, overrides, d, legacy_allowed):
-            raise ValueError("metrics 身份或参数指纹不匹配")
+        if not identity_ok(mp, case, n, overrides, d, legacy_allowed,
+                           dataset_sha256, require_dataset):
+            raise ValueError("metrics 身份、参数或数据集指纹不匹配")
         passed, failed = judge(mp, case, d)
         return dict(status="pass" if passed else "fail",
                     failed=",".join(failed), d=d,
@@ -435,17 +466,23 @@ def main():
 
     scan_rows, matrix_results = [], []
     for i, (mp, case, n, overrides) in enumerate(jobs, 1):
-        fp = fingerprint(overrides)
+        dataset_sha256 = matrix_dataset_hash(mp, case, args.base)
+        custom_base = bool(args.base)
+        fp = fingerprint(overrides, dataset_sha256 if custom_base else None)
         key = (f"{mp}_{case}", n, fp)
         legacy_key = (f"{mp}_{case}", n, "")
-        old = prior.get(key) or (prior.get(legacy_key) if fp == fingerprint({})
+        old = prior.get(key) or (prior.get(legacy_key)
+                                 if fp == fingerprint({}) and not custom_base
                                  else None)
         if old:
             js_abs = os.path.normpath(os.path.join(RES, old["json"]))
+            legacy_row = old.get("参数指纹", "") == ""
             try:
                 r = result_from_json(mp, case, n, js_abs,
                                      os.path.join(RES, old["log"]), overrides,
-                                     legacy_allowed=(old.get("参数指纹", "") == ""))
+                                     legacy_allowed=legacy_row,
+                                     dataset_sha256=dataset_sha256,
+                                     require_dataset=(custom_base or not legacy_row))
             except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
                 print(f"[{i}/{len(jobs)}] {mp}_{case} N={n} 旧记录不可复用：{exc}",
                       flush=True)
@@ -461,7 +498,9 @@ def main():
         print(f"[{i}/{len(jobs)}] {mp}_{case} N={n} {variant} fp={fp} ...",
               flush=True)
         if args.base:
-            overrides = dict(overrides, __base=args.base)
+            # 子进程固定以 code/ 为 cwd；相对路径必须在父进程先转绝对路径。
+            base = os.path.abspath(args.base)
+            overrides = dict(overrides, __base=base)
         r = run_one(mp, case, n, variant, overrides, args.timeout,
                     run_tag=run_tag or "")
         scan_rows.append(scan_row(mp, case, n, variant, r, fp))
