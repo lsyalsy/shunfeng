@@ -54,14 +54,26 @@ class Task:
 
     # 由 load_tasks 按地图“单笼时限(秒)”设置；未设置时兼容正式规则 1200。
     horizon_limit: float = 1200.0
+    _deadline_cache: tuple | None = field(default=None, repr=False, compare=False)
 
     @property
     def deadline(self) -> float:
-        """单笼截止 = min(到达+地图时限, 发车时刻, 非空最晚完成时刻)。"""
+        """单笼截止 = min(到达+地图时限, 发车时刻, 非空最晚完成时刻)。
+
+        派单候选筛选会对每台车重复读取同一任务的截止时刻，因此按四个
+        输入做缓存；测试或调用方在构造后修改 horizon_limit/latest 时
+        键值变化会自动重算，不会读到过期结果。
+        """
+        key = (self.arrive, self.depart, self.latest, self.horizon_limit)
+        cached = self._deadline_cache
+        if cached is not None and cached[0] == key:
+            return cached[1]
         c = [self.arrive + float(self.horizon_limit), self.depart]
         if self.latest is not None:
             c.append(self.latest)
-        return min(c)
+        value = min(c)
+        self._deadline_cache = (key, value)
+        return value
 
 
 def _cell(o) -> Coord:

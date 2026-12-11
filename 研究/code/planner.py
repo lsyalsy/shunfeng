@@ -1252,7 +1252,22 @@ class Planner:
                 p = self.g.path(cur, U, self.fU[U], hd)
             return p
 
-        path = fn1(start, frozenset(), shead)
+        cache_key = (start, U, shead, kind) if self.path_cache else None
+        cached = self._static_paths.get(cache_key) if cache_key else None
+        if cached is not None:
+            self._static_paths.move_to_end(cache_key)
+            path = list(cached)
+        else:
+            path = fn1(start, frozenset(), shead)
+            if path is not None and cache_key is not None and self.path_cache_size > 0:
+                # serve 开头的这次寻路只用于估算空驶距离；紧接着 plan_leg
+                # 会以相同参数再找一次。写入同一个 LRU，避免每个候选车都
+                # 重复跑一遍局部 BFS/距离场下降。
+                self._static_paths[cache_key] = tuple(path)
+                self._static_paths.move_to_end(cache_key)
+                while len(self._static_paths) > self.path_cache_size:
+                    self._static_paths.popitem(last=False)
+                    self.path_cache_evictions += 1
         if path is None:
             return self._fail("停车格到取笼点无路")
         d = len(path) - 1

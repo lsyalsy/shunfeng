@@ -439,6 +439,8 @@ class Reservation:
         """登记一段逐秒占用；prev=(时刻, 格) 用于补上与上一段之间的移动边。"""
         i = 0
         n = len(occ)
+        last_cell = None
+        last_t = None
         while i < n:
             t, c = occ[i][0], occ[i][1]
             j = i + 1
@@ -461,14 +463,14 @@ class Reservation:
                         row[tt] = 1
             else:
                 row[t:t1 + 1] = b"\x01" * (t1 - t + 1)
+            # 移动边只发生在相邻两段不同格的边界。原来遍历 occ 的每一秒
+            # 才找到这些边界，等待/取放很长时绝大部分循环是冗余的。
+            if last_cell is not None and c != last_cell:
+                self.edges.add((last_cell, c, last_t))
+            last_cell, last_t = c, t1
             i = j
         if prev is not None and occ and occ[0][1] != prev[1]:
             self.edges.add((prev[1], occ[0][1], prev[0]))
-        for i in range(len(occ) - 1):
-            t0, c0 = occ[i]
-            t1, c1 = occ[i + 1]
-            if c0 != c1:
-                self.edges.add((c0, c1, t0))
 
     def set_park(self, cell: Coord, me: int, t: int):
         self.park[cell] = (me, t)
