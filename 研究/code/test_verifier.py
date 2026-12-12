@@ -316,6 +316,9 @@ class VerifierFaultTests(unittest.TestCase):
                     mock.patch.object(run_real, "Planner", return_value=fake_pl), \
                     mock.patch.object(run_real, "write_plan"), \
                     mock.patch.object(run_real, "write_paths"), \
+                    mock.patch.object(run_real, "trajectory_identity",
+                                      return_value={"plan": {"sha256": "test"},
+                                                    "paths": {"sha256": "test"}}), \
                     mock.patch.object(run_real, "verify", return_value=bad_rep), \
                     mock.patch.object(run_real, "OUT", d):
                 rc = run_real.main()

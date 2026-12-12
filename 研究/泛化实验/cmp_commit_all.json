@@ -1,0 +1,223 @@
+{
+ "refs": {
+  "M05_4500": {
+   "window": 4500,
+   "b0": 45,
+   "b1": 45,
+   "single": 338,
+   "last": 4762,
+   "dist": 1461399
+  },
+  "M10_3000": {
+   "window": 3000,
+   "b0": 45,
+   "b1": 45,
+   "single": 338,
+   "last": 4767,
+   "dist": 1450112
+  },
+  "M10_4500": {
+   "window": 4500,
+   "b0": 45,
+   "b1": 45,
+   "single": 371,
+   "last": 4762,
+   "dist": 1450112
+  },
+  "M10_6000": {
+   "window": 6000,
+   "b0": 45,
+   "b1": 45,
+   "single": 338,
+   "last": 4767,
+   "dist": 1450112
+  },
+  "M20_4500": {
+   "window": 4500,
+   "b0": 45,
+   "b1": 45,
+   "single": 601,
+   "last": 4764,
+   "dist": 1439895
+  }
+ },
+ "rows": [
+  {
+   "tag": "M10_3000_147agv_research-commit",
+   "case": "M10_3000",
+   "metrics": {
+    "window": 3005,
+    "b0": 37,
+    "b1": 32,
+    "b2": 0,
+    "single": 330.0,
+    "last": 4759,
+    "dist": 471090,
+    "served": 3695,
+    "total": 3695,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-commit（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 68.938
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M10_3000_150agv_research-commit",
+   "case": "M10_3000",
+   "metrics": {
+    "window": 3002,
+    "b0": 37,
+    "b1": 35,
+    "b2": 0,
+    "single": 338.0,
+    "last": 4747,
+    "dist": 469719,
+    "served": 3695,
+    "total": 3695,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-commit（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 68.799
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M10_4500_220agv_research-commit",
+   "case": "M10_4500",
+   "metrics": {
+    "window": 4501,
+    "b0": 39,
+    "b1": 38,
+    "b2": 0,
+    "single": 321.0,
+    "last": 4724,
+    "dist": 624800,
+    "served": 5195,
+    "total": 5195,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-commit（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 68.833
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M10_6000_295agv_research-commit1r",
+   "case": "M10_6000",
+   "metrics": {
+    "window": 6004,
+    "b0": 36,
+    "b1": 32,
+    "b2": 0,
+    "single": 328.0,
+    "last": 4735,
+    "dist": 816870,
+    "served": 6695,
+    "total": 6695,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-commit1r（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 68.597
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M10_6000_300agv_research-commit",
+   "case": "M10_6000",
+   "metrics": {
+    "window": 6005,
+    "b0": 37,
+    "b1": 32,
+    "b2": 0,
+    "single": 295.0,
+    "last": 4746,
+    "dist": 818313,
+    "served": 6695,
+    "total": 6695,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-commit（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 68.924
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M05_4500_220agv_research-commit",
+   "case": "M05_4500",
+   "metrics": {
+    "window": 4502,
+    "b0": 40,
+    "b1": 38,
+    "b2": 0,
+    "single": 314.0,
+    "last": 4727,
+    "dist": 618726,
+    "served": 5195,
+    "total": 5195,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-commit（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 69.861
+   },
+   "failed": [],
+   "ok": true
+  },
+  {
+   "tag": "M20_4500_230agv_research-commit",
+   "case": "M20_4500",
+   "metrics": {
+    "window": 4502,
+    "b0": 39,
+    "b1": 37,
+    "b2": 0,
+    "single": 300.0,
+    "last": 4732,
+    "dist": 653349,
+    "served": 5195,
+    "total": 5195,
+    "late": 0,
+    "unknown": 0,
+    "duplicate": 0,
+    "scope": "研究变体 research-commit（非官方档位结论）",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "energy_checked": true,
+    "min_soc_pct": 68.069
+   },
+   "failed": [],
+   "ok": true
+  }
+ ],
+ "failures": [],
+ "returncode": 0
+}

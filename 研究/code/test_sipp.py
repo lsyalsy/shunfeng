@@ -48,6 +48,16 @@ class SIPPTests(unittest.TestCase):
                 self.assertFalse(2 <= t <= 4, "SIPP 驶入了已占用区间")
         self.assertEqual(arrival, occ[-1][0])
         self.assertEqual(occ[-1][1], (2, 0))
+        # 父链回溯必须逐秒连续，且等待/转向不能改变位置。
+        previous = (0, 0)
+        for expected_t, (t, cell, act, _h) in enumerate(occ, start=1):
+            self.assertEqual(t, expected_t)
+            if act == "move":
+                self.assertEqual(
+                    abs(cell[0] - previous[0]) + abs(cell[1] - previous[1]), 1)
+            else:
+                self.assertEqual(cell, previous)
+            previous = cell
 
     def test_sipp_rejects_permanently_blocked_target(self):
         pl, _ = make_planner()
@@ -67,6 +77,36 @@ class SIPPTests(unittest.TestCase):
         occ, arrival, _ = r
         self.assertEqual(arrival, 4)
         self.assertEqual(occ[-1], (4, (1, 0), "move", 1))
+    def test_axis_path_cache_does_not_reuse_static_path(self):
+        pl, _ = make_planner()
+        pl.axis_routing = True
+        start, target, head, kind = (0, 0), (4, 2), 1, "omni"
+        # 模拟 serve() 开头的普通预估寻路：它会先写 static 缓存。
+        pl._static_paths[(start, target, head, kind, "static")] = (
+            (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (4, 1), (4, 2))
+        calls = []
+
+        def path_fn(cur, av, hd):
+            calls.append(cur)
+            return [(0, 0), (0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (4, 0)]
+
+        r = pl.plan_leg(start, head, kind, 0, target, path_fn, 0,
+                        route_kind="empty")
+        self.assertIsNotNone(r)
+        # 无 av 时轴序包装直接返回自身路径，不调用原始 fn；empty 先
+        # y 后 x，首步应为 (0,1)，而不是 static 缓存的 x 优先路径。
+        self.assertEqual(r[0][0][1], (0, 1), "首步应执行 empty 的 y 轴序")
+        axis_key = (start, target, head, kind, "axis:empty")
+        self.assertIn(axis_key, pl._static_paths)
+        self.assertNotIn("axis:loaded", pl._static_paths)
+        # static 五元组必须能被普通 greedy 命中；serve() 写入使用同一键。
+        static_key = (start, target, head, kind, "static")
+        pl._static_paths[static_key] = ((0, 0), (1, 0), (2, 0), (3, 0),
+                                        (4, 0), (4, 1), (4, 2))
+        before = pl.path_cache_hits
+        cached = pl._plan_leg_greedy(start, head, kind, 0, target, path_fn, 0)
+        self.assertIsNotNone(cached)
+        self.assertEqual(pl.path_cache_hits, before + 1)
 
 
 if __name__ == "__main__":

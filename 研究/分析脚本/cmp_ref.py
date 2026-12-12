@@ -102,6 +102,32 @@ def metrics(tag: str):
                          duplicate=duplicate, scope=scope)
 
 
+def verify_trajectory_binding(metrics, plan_csv, path_csv):
+    """拒绝同 tag 旧 metrics 与新导出的轨迹拼接验证。"""
+    import hashlib
+    recorded = metrics.get("trajectory")
+    fleet_kind = metrics.get("fleet_kind", "original")
+    if not recorded:
+        if fleet_kind != "original":
+            raise ValueError("非 original 旧 metrics 缺 trajectory 身份，"
+                             "请用当前代码重跑后再对照")
+        return fleet_kind
+
+    def digest(path):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(8 << 20), b""):
+                h.update(block)
+        return h.hexdigest()
+
+    for role, path in (("plan", plan_csv), ("paths", path_csv)):
+        want = (recorded.get(role) or {}).get("sha256")
+        if not want or digest(path) != want:
+            raise ValueError(f"metrics 与当前 {role} 轨迹不是同次导出，"
+                             "请重跑或更新 metrics")
+    return fleet_kind
+
+
 def verify_tag(tag: str):
     """对导出 plan/paths 执行完整独立校验，返回 (report, errors)。"""
     parsed = parse_case_tag(tag)
@@ -113,9 +139,26 @@ def verify_tag(tag: str):
     plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
     path_csv = os.path.join(OUT, f"paths_{tag}.csv")
     from verifier import verify
+    # 改配比/车内排序实验的车辆身份可能已重排，必须读取该次运行显式记录
+    # 的 fleet_kind；旧结果没有该字段时保持 original，不改变历史口径。
+    import json
+    metrics_name = f"metrics_{tag}.json"
+    frozen_json = os.path.join(RES, "最终冻结", metrics_name)
+    metrics_json = (frozen_json if os.path.isfile(frozen_json)
+                    else os.path.join(OUT, metrics_name))
+    if os.path.isfile(metrics_json):
+        with open(metrics_json, encoding="utf-8") as f:
+            metrics_data = json.load(f)
+        fleet_kind = verify_trajectory_binding(
+            metrics_data, plan_csv, path_csv)
+    else:
+        # 历史 original 结果可能只保留 plan/paths；维持 --all 兼容。
+        # 改配比实验必须有同次 metrics，不能默认按 original 验车。
+        fleet_kind = "original"
     rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
                  warm=WARM, win_end=WIN_END, fleet_path=fp,
-                 fleet_n=n, expected_case=f"{mp_name}_{case}")
+                 fleet_kind=fleet_kind, fleet_n=n,
+                 expected_case=f"{mp_name}_{case}")
     return rep, list(rep["errors"])
 
 

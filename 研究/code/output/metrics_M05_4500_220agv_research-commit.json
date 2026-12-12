@@ -1,0 +1,279 @@
+{
+ "tasks": 5195,
+ "planned": 5195,
+ "served": 5195,
+ "window": 4502,
+ "warm": 355,
+ "tail": 338,
+ "throughput": 4502.0,
+ "backlog_begin": 40,
+ "backlog_end": 38,
+ "backlog_final": 0,
+ "on_time": 5195,
+ "on_time_rate": 1.0,
+ "late": 0,
+ "beyond_horizon": 0,
+ "last_finish": 4727,
+ "distance": 618726,
+ "work_seconds": 773206,
+ "energy_kwh": 214.77944444444444,
+ "energy_checked": true,
+ "min_soc_pct": 69.861,
+ "charge_seconds": 0,
+ "blocked_cells": 3000,
+ "cell_conflicts": 0,
+ "edge_conflicts": 0,
+ "errors": [],
+ "map": "M05",
+ "case": "4500",
+ "agv": 220,
+ "omni": 165,
+ "diff": 55,
+ "solve_s": 29.44303149999905,
+ "export_s": 1.4449184000040987,
+ "verify_s": 6.510136500000954,
+ "total_before_plot_s": 37.46935870000016,
+ "bfs": 5183,
+ "bfs_s": 1.772166400027345,
+ "astar": 0,
+ "astar_s": 0.0,
+ "local_cache_hits": 5005,
+ "local_cache_miss": 4374,
+ "local_cache_evictions": 0,
+ "local_cache_mb": 5.1,
+ "path_cache_evictions": 0,
+ "path_cache_hits": 12944,
+ "field_cache_hits": 0,
+ "attempt_mean_ms": 4.814237038446478,
+ "attempt_max_ms": 440.54119999782415,
+ "attempt_p95_ms": 12.23030000255676,
+ "max_single_cage": 314.0,
+ "step_mean_ms": 5.39886061601959,
+ "step_max_ms": 3009.6799999955692,
+ "depreciation": 2811.111111111111,
+ "electricity": 171.82355555555557,
+ "total_cost": 2982.9346666666665,
+ "utilization": 0.7322026515151515,
+ "plan_csv": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\plan_M05_4500_220agv_research-commit.csv",
+ "path_csv": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\paths_M05_4500_220agv_research-commit.csv",
+ "tag": "M05_4500_220agv_research-commit",
+ "fleet_kind": "original",
+ "limit": null,
+ "planner_overrides": {
+  "tail_guard": 50,
+  "window_boost": 60,
+  "home_bonus": 20,
+  "spacetime_fallback": true,
+  "sipp_weight": 2.0,
+  "sipp_time_ms": 0,
+  "sipp_max_states": 3000
+ },
+ "dataset": {
+  "sha256": "24315c38f8ec2ee0b78646e6bf0d079f3273e16b49dfc7e56d3bec06eb47455f",
+  "files": {
+   "map": {
+    "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\data\\正式实验\\地图\\M05.json",
+    "sha256": "c42ad8ef1c72ef434ba03e8c56f8baabca6bce3870242082139c4c346065c9f4"
+   },
+   "tasks": {
+    "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\data\\正式实验\\任务\\M05_4500.csv",
+    "sha256": "8697fe9b269769e258be5d7b7fd8766c763ca313f0b05141e4edfc1d70f8d81c"
+   },
+   "fleet": {
+    "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\data\\正式实验\\车队\\M05_期初.csv",
+    "sha256": "19ea8f75d34bed70cde7ee1f14425d1d32fa59a8a46e7a214326602c5fbc7496"
+   }
+  }
+ },
+ "verification_state": "passed",
+ "fail_reasons": {
+  "回程段规划失败": 57,
+  "载货段规划失败": 2
+ },
+ "trajectory": {
+  "plan": {
+   "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\plan_M05_4500_220agv_research-commit.csv",
+   "sha256": "970f718d3c8b8772e7b20c69d465b5da1c7deda0f99423436ae2000f969dd216"
+  },
+  "paths": {
+   "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\paths_M05_4500_220agv_research-commit.csv",
+   "sha256": "88ecf5cb0fce263ae10eb0506781053dfbd490a2e67cad20d5e3ec2862f5fa06"
+  }
+ },
+ "sipp_stats": {
+  "other": {
+   "calls": 548,
+   "ok": 491,
+   "fail": 57,
+   "timeout": 0,
+   "states": 177758,
+   "seconds": 9.163,
+   "max_ms": 361.095,
+   "max_states": 3000
+  },
+  "loaded": {
+   "calls": 861,
+   "ok": 859,
+   "fail": 2,
+   "timeout": 0,
+   "states": 61263,
+   "seconds": 5.432,
+   "max_ms": 142.783,
+   "max_states": 3000
+  },
+  "empty": {
+   "calls": 159,
+   "ok": 159,
+   "fail": 0,
+   "timeout": 0,
+   "states": 23477,
+   "seconds": 2.359,
+   "max_ms": 258.131,
+   "max_states": 2010
+  }
+ },
+ "stage_stats": {
+  "empty_ok": 5254,
+  "loaded_ok": 5252,
+  "return_ok": 5195,
+  "return_fail": 57,
+  "loaded_fail": 2
+ },
+ "stage_time": {
+  "empty_ok": 2.681,
+  "loaded_ok": 7.04,
+  "return_ok": 5.211,
+  "return_fail": 6.037,
+  "loaded_fail": 0.12
+ },
+ "slow_steps": [
+  {
+   "task": "T05084",
+   "round": 0,
+   "ms": 3009.68,
+   "t_arrive": 4500.0,
+   "candidates": 75,
+   "attempts": 16,
+   "hit": true
+  },
+  {
+   "task": "T05128",
+   "round": 0,
+   "ms": 2368.12,
+   "t_arrive": 4560.0,
+   "candidates": 105,
+   "attempts": 15,
+   "hit": true
+  },
+  {
+   "task": "T05087",
+   "round": 0,
+   "ms": 2013.05,
+   "t_arrive": 4500.0,
+   "candidates": 74,
+   "attempts": 17,
+   "hit": true
+  },
+  {
+   "task": "T03307",
+   "round": 0,
+   "ms": 260.05,
+   "t_arrive": 2820.0,
+   "candidates": 120,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T04566",
+   "round": 0,
+   "ms": 239.92,
+   "t_arrive": 3780.0,
+   "candidates": 121,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T05088",
+   "round": 0,
+   "ms": 150.73,
+   "t_arrive": 4500.0,
+   "candidates": 130,
+   "attempts": 2,
+   "hit": true
+  },
+  {
+   "task": "T01984",
+   "round": 0,
+   "ms": 145.31,
+   "t_arrive": 1800.0,
+   "candidates": 204,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T05122",
+   "round": 0,
+   "ms": 139.27,
+   "t_arrive": 4500.0,
+   "candidates": 133,
+   "attempts": 2,
+   "hit": true
+  },
+  {
+   "task": "T04845",
+   "round": 0,
+   "ms": 131.13,
+   "t_arrive": 4080.0,
+   "candidates": 87,
+   "attempts": 2,
+   "hit": true
+  },
+  {
+   "task": "T00723",
+   "round": 0,
+   "ms": 96.69,
+   "t_arrive": 840.0,
+   "candidates": 78,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T00128",
+   "round": 0,
+   "ms": 68.38,
+   "t_arrive": 180.0,
+   "candidates": 136,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T00020",
+   "round": 0,
+   "ms": 63.78,
+   "t_arrive": 60.0,
+   "candidates": 97,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T04785",
+   "round": 0,
+   "ms": 61.76,
+   "t_arrive": 4020.0,
+   "candidates": 167,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T04222",
+   "round": 0,
+   "ms": 52.24,
+   "t_arrive": 3480.0,
+   "candidates": 220,
+   "attempts": 1,
+   "hit": true
+  }
+ ],
+ "failure_trace": {},
+ "task_trace": {}
+}

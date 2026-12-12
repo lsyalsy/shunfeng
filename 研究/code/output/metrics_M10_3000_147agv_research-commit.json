@@ -1,0 +1,188 @@
+{
+ "tasks": 3695,
+ "planned": 3695,
+ "served": 3695,
+ "window": 3005,
+ "warm": 358,
+ "tail": 332,
+ "throughput": 3005.0,
+ "backlog_begin": 37,
+ "backlog_end": 32,
+ "backlog_final": 0,
+ "on_time": 3695,
+ "on_time_rate": 1.0,
+ "late": 0,
+ "beyond_horizon": 0,
+ "last_finish": 4759,
+ "distance": 471090,
+ "work_seconds": 584233,
+ "energy_kwh": 162.28694444444446,
+ "energy_checked": true,
+ "min_soc_pct": 68.938,
+ "charge_seconds": 0,
+ "blocked_cells": 6000,
+ "cell_conflicts": 0,
+ "edge_conflicts": 0,
+ "errors": [],
+ "map": "M10",
+ "case": "3000",
+ "agv": 147,
+ "omni": 110,
+ "diff": 37,
+ "solve_s": 12.428257800005667,
+ "export_s": 0.990138900000602,
+ "verify_s": 5.058088899997529,
+ "total_before_plot_s": 18.54254950000177,
+ "bfs": 3529,
+ "bfs_s": 1.5361823000348522,
+ "astar": 0,
+ "astar_s": 0.0,
+ "local_cache_hits": 2005,
+ "local_cache_miss": 2930,
+ "local_cache_evictions": 0,
+ "local_cache_mb": 3.6,
+ "path_cache_evictions": 0,
+ "path_cache_hits": 8191,
+ "field_cache_hits": 0,
+ "attempt_mean_ms": 2.6470390435488644,
+ "attempt_max_ms": 188.1061000021873,
+ "attempt_p95_ms": 8.695299999089912,
+ "max_single_cage": 330.0,
+ "step_mean_ms": 3.0105789445094255,
+ "step_max_ms": 188.47570000070846,
+ "depreciation": 1877.7777777777776,
+ "electricity": 129.82955555555557,
+ "total_cost": 2007.6073333333331,
+ "utilization": 0.8279946145124717,
+ "plan_csv": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\plan_M10_3000_147agv_research-commit.csv",
+ "path_csv": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\paths_M10_3000_147agv_research-commit.csv",
+ "tag": "M10_3000_147agv_research-commit",
+ "fleet_kind": "original",
+ "limit": null,
+ "planner_overrides": {
+  "tail_guard": 50,
+  "window_boost": 60,
+  "spacetime_fallback": true,
+  "sipp_weight": 2.0,
+  "sipp_time_ms": 0,
+  "sipp_max_states": 3000
+ },
+ "dataset": {
+  "sha256": "115a52dd97bc763eba09e604a0c8530568a602342f72169e6b6d6e827b88c8fe",
+  "files": {
+   "map": {
+    "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\data\\正式实验\\地图\\M10.json",
+    "sha256": "8ae5f04f4f587ce934f4890d0909324b3bb6823a4b6f7587964ba9813dcbab01"
+   },
+   "tasks": {
+    "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\data\\正式实验\\任务\\M10_3000.csv",
+    "sha256": "fac64057e1b500b2e3cff75d95225630e2ee5b0a7527cb67e80383b3a067256c"
+   },
+   "fleet": {
+    "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\data\\正式实验\\车队\\M10_期初.csv",
+    "sha256": "19ea8f75d34bed70cde7ee1f14425d1d32fa59a8a46e7a214326602c5fbc7496"
+   }
+  }
+ },
+ "verification_state": "passed",
+ "fail_reasons": {
+  "回程段规划失败": 5,
+  "载货段规划失败": 1
+ },
+ "trajectory": {
+  "plan": {
+   "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\plan_M10_3000_147agv_research-commit.csv",
+   "sha256": "d86f7f244fd740051c971301b492b98f2baccb6b8927f4ac08bd62704fa34582"
+  },
+  "paths": {
+   "path": "D:\\ExperimentTRAE\\顺丰杯\\研究\\code\\output\\paths_M10_3000_147agv_research-commit.csv",
+   "sha256": "12cbff6193bcbbe9f048ecaf47fc56ba465fad366048e11f4760a3d80632736d"
+  }
+ },
+ "sipp_stats": {
+  "other": {
+   "calls": 82,
+   "ok": 77,
+   "fail": 5,
+   "timeout": 0,
+   "states": 8132,
+   "seconds": 0.546,
+   "max_ms": 24.419,
+   "max_states": 348
+  },
+  "empty": {
+   "calls": 115,
+   "ok": 115,
+   "fail": 0,
+   "timeout": 0,
+   "states": 7514,
+   "seconds": 0.58,
+   "max_ms": 28.803,
+   "max_states": 438
+  },
+  "loaded": {
+   "calls": 494,
+   "ok": 493,
+   "fail": 1,
+   "timeout": 0,
+   "states": 31994,
+   "seconds": 2.655,
+   "max_ms": 186.306,
+   "max_states": 279
+  }
+ },
+ "stage_stats": {
+  "empty_ok": 3701,
+  "loaded_ok": 3700,
+  "return_ok": 3695,
+  "return_fail": 5,
+  "loaded_fail": 1
+ },
+ "stage_time": {
+  "empty_ok": 0.889,
+  "loaded_ok": 3.71,
+  "return_ok": 2.0,
+  "return_fail": 0.012,
+  "loaded_fail": 0.001
+ },
+ "slow_steps": [
+  {
+   "task": "T03559",
+   "round": 0,
+   "ms": 188.48,
+   "t_arrive": 4440.0,
+   "candidates": 61,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T02040",
+   "round": 0,
+   "ms": 144.05,
+   "t_arrive": 2580.0,
+   "candidates": 38,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T00891",
+   "round": 0,
+   "ms": 95.34,
+   "t_arrive": 1200.0,
+   "candidates": 33,
+   "attempts": 1,
+   "hit": true
+  },
+  {
+   "task": "T00085",
+   "round": 0,
+   "ms": 59.36,
+   "t_arrive": 120.0,
+   "candidates": 39,
+   "attempts": 1,
+   "hit": true
+  }
+ ],
+ "failure_trace": {},
+ "task_trace": {}
+}

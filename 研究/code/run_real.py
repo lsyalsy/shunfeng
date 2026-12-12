@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import os
 import sys
 import time
@@ -29,6 +30,18 @@ except ImportError:            # 工程未附带校验器时只输出求解结�
 SIM_END, WARM, WIN_END = 4800, 600, 4200
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "output")
+
+
+def trajectory_identity(plan_csv, path_csv):
+    """记录导出文件内容哈希，防止对照脚本混用同 tag 的旧 metrics。"""
+    result = {}
+    for role, path in (("plan", plan_csv), ("paths", path_csv)):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(8 << 20), b""):
+                h.update(block)
+        result[role] = {"path": os.path.abspath(path), "sha256": h.hexdigest()}
+    return result
 
 
 def planner_overrides(items):
@@ -89,6 +102,8 @@ def main():
     ap.add_argument("--tag", default="",
                     help="标准标签须与地图/强度/N一致；任意 N 用 research-* 后缀")
     ap.add_argument("--json", default=None, help="把指标写成 JSON")
+    ap.add_argument("--output-dir", default=OUT,
+                    help="计划/路径输出目录；默认 code/output，算法服务可指定隔离目录")
     ap.add_argument("--no-verify", action="store_true",
                     help="只求解和导出；退出码 3 表示未执行独立校验")
     ap.add_argument("--set", action="append", default=[],
@@ -146,12 +161,14 @@ def main():
     solve_s = time.perf_counter() - t_all
     t_export = time.perf_counter()
 
-    os.makedirs(OUT, exist_ok=True)
-    plan_csv = os.path.join(OUT, f"plan_{tag}.csv")
-    path_csv = os.path.join(OUT, f"paths_{tag}.csv")
+    output_dir = os.path.abspath(args.output_dir)
+    os.makedirs(output_dir, exist_ok=True)
+    plan_csv = os.path.join(output_dir, f"plan_{tag}.csv")
+    path_csv = os.path.join(output_dir, f"paths_{tag}.csv")
     write_plan(plan_csv, sc.name, args.case, pl.plan_rows)
     write_paths(path_csv, cars)
     export_s = time.perf_counter() - t_export
+    trajectory = trajectory_identity(plan_csv, path_csv)
     t_verify = time.perf_counter()
 
     steps = pl.step_ms
@@ -232,7 +249,8 @@ def main():
                        tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
                        planner_overrides=overrides, dataset=data_identity,
                        verification_state=verification_state,
-                       plan_csv=plan_csv, path_csv=path_csv)
+                       plan_csv=plan_csv, path_csv=path_csv,
+                       trajectory=trajectory)
             with open(args.json, "w", encoding="utf-8") as f:
                 json.dump(out, f, ensure_ascii=False, indent=1)
         print("=" * 78)
@@ -283,7 +301,9 @@ def main():
                 tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
                 planner_overrides=overrides, dataset=data_identity,
                 verification_state=verification_state,
-                fail_reasons=pl.fail_reasons,
+                fail_reasons=pl.fail_reasons, trajectory=trajectory,
+                sipp_stats={k: {**v, "seconds": round(v["seconds"], 3)}
+                            for k, v in getattr(pl, "sipp_stats", {}).items()},
                 stage_stats=pl.stage_stats,
                 stage_time={k: round(v, 3) for k, v in pl.stage_time.items()},
                 slow_steps=sorted(pl.slow_steps, key=lambda z: -z["ms"])[:100],

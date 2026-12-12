@@ -194,6 +194,46 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
         finally:
             cr.errors[:] = old_errors
 
+    def test_cmp_ref_rejects_stale_trajectory_metrics_binding(self):
+        script = os.path.abspath(os.path.join(
+            HERE, "..", "分析脚本", "cmp_ref.py"))
+        sys.path.insert(0, os.path.dirname(script))
+        import cmp_ref
+        with tempfile.TemporaryDirectory(prefix="sf_trajectory_bind_") as d:
+            plan = os.path.join(d, "plan.csv")
+            paths = os.path.join(d, "paths.csv")
+            with open(plan, "wb") as f:
+                f.write(b"plan-v1")
+            with open(paths, "wb") as f:
+                f.write(b"paths-v1")
+            import hashlib
+
+            def sha256(path):
+                with open(path, "rb") as f:
+                    return hashlib.sha256(f.read()).hexdigest()
+
+            identity = {
+                role: {"sha256": sha256(path)}
+                for role, path in (("plan", plan), ("paths", paths))}
+            metrics = {"fleet_kind": "original", "trajectory": identity}
+            self.assertEqual(
+                cmp_ref.verify_trajectory_binding(metrics, plan, paths),
+                "original")
+            with open(plan, "ab") as f:
+                f.write(b"-changed")
+            with self.assertRaises(ValueError):
+                cmp_ref.verify_trajectory_binding(metrics, plan, paths)
+            with open(plan, "wb") as f:
+                f.write(b"plan-v1")
+            with self.assertRaises(ValueError):
+                cmp_ref.verify_trajectory_binding(
+                    {"fleet_kind": "omni_first", "trajectory": {}}, plan, paths)
+            with self.assertRaises(ValueError):
+                cmp_ref.verify_trajectory_binding(
+                    {"fleet_kind": "all_omni"}, plan, paths)
+            self.assertEqual(cmp_ref.verify_trajectory_binding(
+                {"fleet_kind": "original"}, plan, paths), "original")
+
     def test_freeze_record_accepts_mixed_success_and_error_rows(self):
         script = os.path.abspath(os.path.join(
             HERE, "..", "分析脚本", "freeze_final.py"))

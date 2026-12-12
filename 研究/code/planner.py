@@ -51,6 +51,7 @@ class Planner:
                  dispatch_mode: str = "batch",
                  sipp_max_states: int = 20000,
                  sipp_time_ms: int = 250,
+                 sipp_weight: float = 1.0,
                  axis_routing: bool = False,
                  event_lookahead: int = 0,
                  event_must_window: int = 120,
@@ -71,7 +72,8 @@ class Planner:
                  batch_lookahead: int = 0,
                  urgent_boost: int = 0,
                  portfolio: bool = False,
-                 tail_late_boost: int = 0):
+                 tail_late_boost: int = 0,
+                 window_boost_all: bool = False):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -96,7 +98,11 @@ class Planner:
             raise ValueError("dispatch_mode 只能是 batch 或 event")
         self.dispatch_mode = dispatch_mode
         self.sipp_max_states = max(100, sipp_max_states)
-        self.sipp_time_s = max(0.01, sipp_time_ms / 1000.0)
+        # 0 表示不使用墙钟截断，只由 sipp_max_states 限定搜索；用于需要
+        # 跨 CPU 负载复现的实验。默认仍保留 250 ms 保护性上限。
+        self.sipp_time_s = (0.0 if sipp_time_ms <= 0
+                            else max(0.01, sipp_time_ms / 1000.0))
+        self.sipp_weight = max(1.0, float(sipp_weight))
         self.axis_routing = axis_routing
         self.event_lookahead = max(0, event_lookahead)
         self.event_must_window = max(0, event_must_window)
@@ -104,7 +110,7 @@ class Planner:
         self.event_expand = event_expand
         self.restart_rounds = max(0, restart_rounds)
         self.restart_jitter = max(0, restart_jitter)
-        self.restart_time_s = max(1.0, restart_time_s)
+        self.restart_time_s = max(0.0, restart_time_s)
         # 单次完整派单的可选墙钟上限。默认 0 保持确定性结果，不因机器
         # 负载截断；发布的性能结论必须另看实测总耗时。设置正数时，超时
         # 只停止开启新任务并保留 unserved，绝不会放行迟到或冲突任务。
@@ -131,6 +137,7 @@ class Planner:
         self.reserve_tail = reserve_tail
         self.single_limit = single_limit
         self.single_hard = single_hard
+        self.window_boost_all = window_boost_all
         self.order = order
         self.tail_guard = tail_guard
         self.detour_radius = detour_radius
@@ -178,6 +185,8 @@ class Planner:
                         | set(scene.waits))
         self.Ucells = set(scene.upoints.values())
         self._legfail: dict = {}
+        # 仅观测 SIPP 的搜索成本与成功率，不参与路径/派单决策。
+        self.sipp_stats: dict[str, dict] = {}
         self.plan_rows: list = []
         # 每单提交后的车辆/预约检查点，供局部任务链撤销。键为 tid。
         self.task_checkpoints: dict[str, dict] = {}
@@ -525,7 +534,8 @@ class Planner:
     # ------------------------------------------------------------------ 轨迹段
     def _plan_leg_greedy(self, start: Coord, head: int, kind: str, me: int,
                          target: Coord, path_fn, t0: int, hold: int = 0,
-                         max_wait: int | None = None, route_kind=None):
+                         max_wait: int | None = None, route_kind=None,
+                         cache_tag: str = "static"):
         """沿 path_fn(当前格, avoid) 给出的路径行走，遇阻等待、超时改道。
 
         hold 表示到达 target 后还要在该格连续占用多少秒（取笼/放笼），
@@ -545,7 +555,10 @@ class Planner:
         avoid: set = set()
         reroutes = 0
         mw = self.max_wait if max_wait is None else max_wait
-        cache_key = (start, target, head, kind) if self.path_cache else None
+        # static 与 serve() 的预估算路径共享；axis:<路段> 必须独立，
+        # 否则同起终点的普通路径会绕过轴序包装 path_fn。
+        cache_key = ((start, target, head, kind, cache_tag)
+                     if self.path_cache else None)
         path = self._static_paths.get(cache_key) if cache_key else None
         if path is not None:
             self.path_cache_hits += 1
@@ -712,15 +725,37 @@ class Planner:
                     return list(p)
 
                 axis_active = True
-        r = self._plan_leg_greedy(start, head, kind, me, target, path_fn,
-                                  t0, hold, max_wait,
-                                  route_kind=route_kind if axis_active else None)
+        r = self._plan_leg_greedy(
+            start, head, kind, me, target, path_fn, t0, hold, max_wait,
+            route_kind=route_kind if axis_active else None,
+            cache_tag=f"axis:{route_kind}" if axis_active else "static")
         sipp_allowed = self.spacetime_fallback and not (
             self.sipp_boost_only and me >= 0
             and tid not in self.priority_boost)
         if r is not None or not sipp_allowed:
             return r
-        return self._plan_leg_sipp(start, head, kind, me, target, t0, hold)
+        stats = self.sipp_stats.setdefault(
+            route_kind or "other",
+            dict(calls=0, ok=0, fail=0, timeout=0, states=0, seconds=0.0,
+                 max_ms=0.0, max_states=0))
+        stats["calls"] += 1
+        self._sipp_last_states = 0
+        self._sipp_last_timeout = False
+        started = time.perf_counter()
+        sr = self._plan_leg_sipp(start, head, kind, me, target, t0, hold,
+                                 route_kind=route_kind)
+        call_ms = (time.perf_counter() - started) * 1000.0
+        stats["seconds"] += call_ms / 1000.0
+        stats["max_ms"] = max(stats["max_ms"], round(call_ms, 3))
+        stats["states"] += self._sipp_last_states
+        stats["max_states"] = max(stats["max_states"], self._sipp_last_states)
+        if self._sipp_last_timeout:
+            stats["timeout"] += 1
+        if sr is None:
+            stats["fail"] += 1
+        else:
+            stats["ok"] += 1
+        return sr
 
     def _safe_intervals(self, cell: Coord, me: int, horizon: int):
         """返回 cell 对 me 开放的连续整数区间 [a,b]（含端点）。
@@ -758,7 +793,8 @@ class Planner:
         return free
 
     def _plan_leg_sipp(self, start: Coord, head: int, kind: str, me: int,
-                       target: Coord, t0: int, hold: int = 0):
+                       target: Coord, t0: int, hold: int = 0,
+                       route_kind: str | None = None):
         """有界 SIPP：以 (cell, 安全区间, 朝向) 为状态。
 
         等待可以在同一安全区间内完成，因此不必逐秒扩展。转向占用当前格，
@@ -767,6 +803,8 @@ class Planner:
         """
         import heapq
 
+        self._sipp_last_states = 0
+        self._sipp_last_timeout = False
         deadline = min(self.horizon, int(getattr(self, "_active_deadline",
                                                   self.horizon)))
         horizon = deadline
@@ -807,10 +845,16 @@ class Planner:
         # 多个到达时间没有必要：更早到达可等待到任意较晚可行出发时刻。
         s0 = (start, head, start_iv[0], start_iv[1])
         best = {s0: t0}
+        # 父链必须区分同一状态的不同到达时刻。后继可能先于前驱被更新而
+        # 展开；若只以 state 为键，前驱后来取得更早 arr 会改写父链，使
+        # 已生成后继的 tprev 与上一步 arr 脱节。
         parent = {}
-        heap = [(t0 + h(start), t0, start, head, start_iv[0], start_iv[1])]
+        w = self.sipp_weight
+        heap = [(t0 + w * h(start), t0, start, head,
+                 start_iv[0], start_iv[1])]
         explored = 0
         target_state = None
+        target_key = None
         max_states = self.sipp_max_states
 
         while heap and explored < max_states:
@@ -824,8 +868,11 @@ class Planner:
                 # 区间不够，不能寄希望于“目标格被占时继续装卸”。
                 if t + hold <= ib and t + hold <= horizon:
                     target_state = state
+                    target_key = (state, t)
                     break
-            if time.perf_counter() - started > self.sipp_time_s:
+            if (self.sipp_time_s > 0
+                    and time.perf_counter() - started > self.sipp_time_s):
+                self._sipp_last_timeout = True
                 self._legfail["SIPP超时"] = self._legfail.get("SIPP超时", 0) + 1
                 break
             for nd, (dx, dy) in enumerate(DIRS):
@@ -876,21 +923,31 @@ class Planner:
                     if arr >= best.get(nstate, horizon + 1):
                         continue
                     best[nstate] = arr
-                    parent[nstate] = (state, t, arr, extra, cur, nxt, hd, nh)
-                    heapq.heappush(heap, (arr + h(nxt), arr, nxt, nh, na, nb))
+                    parent[(nstate, arr)] = (
+                        (state, t), t, arr, extra, cur, nxt, hd, nh)
+                    heapq.heappush(heap, (arr + w * h(nxt), arr, nxt,
+                                          nh, na, nb))
                     break
+        self._sipp_last_states = explored
         if target_state is None:
             self._legfail["SIPP失败"] = self._legfail.get("SIPP失败", 0) + 1
             return None
 
         # 回溯：每一步给出上一状态的到达时刻 t、本状态到达 arr、转向秒数。
         steps = []
-        key = target_state
+        key = target_key
         while key in parent:
-            prev, tprev, arr, extra, cur, nxt, hd, nh = parent[key]
+            prev_key, tprev, arr, extra, cur, nxt, hd, nh = parent[key]
             steps.append((tprev, arr, extra, cur, nxt, hd, nh))
-            key = prev
+            key = prev_key
         steps.reverse()
+        expected_t = t0
+        for tprev, arr, *_ in steps:
+            if tprev != expected_t or arr <= tprev:
+                self._legfail["SIPP父链断裂"] = (
+                    self._legfail.get("SIPP父链断裂", 0) + 1)
+                return None
+            expected_t = arr
         occ = []
         for tprev, arr, extra, cur, nxt, hd, nh in steps:
             # arr-extra 为移动前最后时刻；tprev+1..arr-1 在当前格等待/转向。
@@ -1252,7 +1309,8 @@ class Planner:
                 p = self.g.path(cur, U, self.fU[U], hd)
             return p
 
-        cache_key = (start, U, shead, kind) if self.path_cache else None
+        cache_key = ((start, U, shead, kind, "static")
+                     if self.path_cache else None)
         cached = self._static_paths.get(cache_key) if cache_key else None
         if cached is not None:
             self._static_paths.move_to_end(cache_key)
@@ -1452,8 +1510,16 @@ class Planner:
             p0 = self.res.park.get(cell)
             if (p0 is not None and p0[0] != car.i and t >= p0[1]):
                 return self._fail("提交前停车占位冲突")
-            for t0, t1, other in self.res.interval_index.get(cell, ()):
-                if other != car.i and t0 <= t <= t1:
+            row = self.res.occ.get(cell)
+            if row is not None and row[t]:
+                # occ 位是包含本车旧预约的快速汇总。正常候选在 car.t 之后
+                # 没有本车未来区间；若测试桩或特殊状态存在本车旧预约，
+                # 再查区间索引区分，保持原判定完全一致。无冲突时不再逐
+                # 秒扫描该格的全部历史区间。
+                occupied_by_other = any(
+                    other != car.i and t0 <= t <= t1
+                    for t0, t1, other in self.res.interval_index.get(cell, ()))
+                if occupied_by_other:
                     return self._fail("提交前车辆占用冲突")
         # 任务结束后的待命位置也要与已有未来轨迹相容。否则后提交的
         # “永久停车”会与先提交车辆经过该格的未来时段冲突。
@@ -1741,7 +1807,11 @@ class Planner:
                 while j < len(pending) and pending[j].arrive == pending[i].arrive:
                     j += 1
                 group = pending[i:j]
-                if 4080 <= group[0].arrive <= 4200:
+                if (self.window_boost_all and group[0].arrive <= 4200) or (
+                        not self.window_boost_all
+                        and 4080 <= group[0].arrive <= 4200):
+                    # 默认只处理原实现的晚到批次；显式开启 window_boost_all
+                    # 后，也覆盖 3840 到达但静态最早 4210 完成的长任务。
                     group.sort(key=lambda t: (
                         0 if t.arrive + self._tmin[t.tid] > 4200 - self.window_boost else 1,
                         self._must[t.tid]))
@@ -1779,6 +1849,7 @@ class Planner:
             return self._dispatch_event(urgency)
         rounds = 4 if self.allow_late_fallback else 1 + self.repair_rounds
         for rnd in range(rounds):
+            done_at_round_start = done
             self.allow_late = bool(self.allow_late_fallback and rnd == rounds - 1)
             left = []
             budget_exhausted = False
@@ -1796,6 +1867,8 @@ class Planner:
                     single_only=(self.single_limit > 0 and self.single_hard
                                  and rnd < 3))
                 hit = False
+                round_before_reasons = (dict(self.fail_reasons)
+                                         if self.trace_failures else None)
                 # 每台车在同一单里只试一次。serve 失败不会提交预约，
                 # 因此重复遍历前一档候选只会做完全相同的无效规划。
                 first_reason = None
@@ -1833,16 +1906,31 @@ class Planner:
                 if hit:
                     done += 1
                 else:
-                    if self.trace_failures and rnd < 3:
+                    if self.trace_failures:
                         self.failure_trace.setdefault(task.tid, []).append({
                             "round": rnd, "candidates": len(pool),
                             "attempts": len(self.attempt_ms) - attempt_base,
+                            "arrive": task.arrive, "deadline": task.deadline,
+                            "must": self._must[task.tid],
+                            "first_reason": first_reason,
+                            "reasons": {
+                                k: v - round_before_reasons.get(k, 0)
+                                for k, v in self.fail_reasons.items()
+                                if v - round_before_reasons.get(k, 0) > 0
+                            } if round_before_reasons is not None else {},
                         })
                     left.append(task)
                 if rnd == 0 and (k + 1) % 500 == 0:
                     self.log(f"  排程 {k + 1}/{len(pending)}，已完成 {done}")
             if not left:
                 pending = []
+                break
+            if done == done_at_round_start and not self.allow_late_fallback:
+                # 本轮没有任何遗留单成功插入，所有失败候选均未提交，状态
+                # 与轮初相同。正式严格模式下继续重试不会产生新解；保留
+                # allow_late_fallback 最后一轮，不改变历史诊断兜底语义。
+                pending = left
+                self.log(f"  第 {rnd + 1} 轮无新增完成，停止重复修复")
                 break
             if budget_exhausted or self._dispatch_budget_exhausted():
                 pending = left
@@ -1869,7 +1957,9 @@ class Planner:
         best_unserved = []
         attempted = max(1, self.restart_rounds + 1 + self.destroy_rounds)
         for seed in range(attempted):
-            if seed > 0 and time.perf_counter() - self._run_started > self.restart_time_s:
+            if (seed > 0 and self.restart_time_s > 0
+                    and time.perf_counter() - self._run_started
+                    > self.restart_time_s):
                 break
             if seed > 0:
                 self._restore(self._initial_snapshot)

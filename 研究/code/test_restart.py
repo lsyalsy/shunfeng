@@ -78,6 +78,22 @@ class BudgetAndEnergyTests(unittest.TestCase):
         pl, _car, _task = self.make_planner(dispatch_time_s=0)
         self.assertFalse(pl._dispatch_budget_exhausted())
 
+    def test_restart_zero_wall_clock_budget_means_unlimited(self):
+        from unittest import mock
+        pl, _car, task = self.make_planner(
+            restart_rounds=1, restart_time_s=0)
+        pl._run_started = 0.0
+        with mock.patch.object(pl, "_dispatch_once", side_effect=[0, 1]) as run, \
+                mock.patch.object(pl, "_restore") as restore, \
+                mock.patch.object(pl, "_snapshot", return_value="snap"):
+            done = pl.dispatch()
+        self.assertEqual(done, 1)
+        self.assertEqual(run.call_count, 2)
+        # 每次重启前和恢复最优快照时都会调用 _restore。
+        self.assertGreaterEqual(restore.call_count, 2)
+        self.assertEqual(len(pl.plan_rows), 0)
+        self.assertIn(task.tid, [t.tid for t in pl.tasks])
+
 
 class NearReturnTests(unittest.TestCase):
     def test_near_return_initializes_retired_state(self):
