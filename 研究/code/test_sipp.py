@@ -37,6 +37,49 @@ class SIPPTests(unittest.TestCase):
         own = pl._safe_intervals((1, 0), me=7, horizon=12)
         self.assertEqual(own, [(0, 7)])
 
+    def test_safe_interval_cache_invalidates_on_every_reservation_mutation(self):
+        pl, _ = make_planner()
+        first = pl._safe_intervals((1, 0), me=0, horizon=12)
+        self.assertEqual(first, [(0, 12)])
+        self.assertEqual(pl._safe_intervals((1, 0), me=0, horizon=12), first)
+        self.assertGreaterEqual(pl.safe_interval_cache_hits, 1)
+        # 不经过 Planner._reservation_rev 的直接预约新增也必须失效。
+        pl.res.add([(3, (1, 0)), (4, (1, 0))], me=7)
+        self.assertEqual(pl._safe_intervals((1, 0), me=0, horizon=12),
+                         [(0, 2), (5, 12)])
+        pl.res.set_park((1, 0), 8, 8)
+        self.assertEqual(pl._safe_intervals((1, 0), me=0, horizon=12),
+                         [(0, 2), (5, 7)])
+        pl.res.clear_park((1, 0), 8)
+        self.assertEqual(pl._safe_intervals((1, 0), me=0, horizon=12),
+                         [(0, 2), (5, 12)])
+
+    def test_deterministic_task_state_budget_stops_only_sipp_fallback(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        pl, _ = make_planner()
+        pl.spacetime_fallback = True
+        pl.sipp_attempt_states = 7
+        pl.sipp_task_states = 10
+        pl._active_task = SimpleNamespace(tid="T-budget")
+        pl._dispatch_round = 0
+        path_fn = lambda cur, av, head: [cur, (1, 0)]
+        calls = []
+
+        def fake_sipp(*args, **kwargs):
+            calls.append(pl.sipp_max_states)
+            pl._sipp_last_states = pl.sipp_max_states
+            return None
+
+        with mock.patch.object(pl, "_plan_leg_greedy", return_value=None), \
+                mock.patch.object(pl, "_plan_leg_sipp", side_effect=fake_sipp):
+            kwargs = dict(route_kind="empty", max_wait=1)
+            pl.plan_leg((0, 0), 1, "omni", 0, (1, 0), path_fn, 0, **kwargs)
+            pl.plan_leg((0, 0), 1, "omni", 0, (1, 0), path_fn, 0, **kwargs)
+            pl.plan_leg((0, 0), 1, "omni", 0, (1, 0), path_fn, 0, **kwargs)
+        self.assertEqual(calls, [7, 3])
+        self.assertGreater(pl._sipp_state_budget_exhausted, 0)
+
     def test_sipp_avoids_temporary_occupancy(self):
         pl, car = make_planner()
         pl.res.add([(2, (1, 0)), (3, (1, 0)), (4, (1, 0))], me=1)

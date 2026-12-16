@@ -76,7 +76,8 @@ SCAN_COLS = ["算例", "N", "口径", "参数指纹", "状态", "失败项", "se
              "window", "ref_window", "b0", "b1", "bf", "late", "single",
              "ref_single", "last", "ref_last", "distance", "ref_dist",
              "cell_conf", "edge_conf", "errors", "solve_s", "step_max_ms",
-             "peak_mem_mb", "json", "log"]
+             "attempt_max_ms", "verification_state", "energy_checked",
+             "charge_compliance", "peak_mem_mb", "json", "log"]
 
 
 def peak_working_set_mb(pid: int) -> float:
@@ -309,7 +310,13 @@ def scan_row(mp, case, n, variant, r, fp=""):
         "edge_conf": d.get("edge_conflicts", ""),
         "errors": ";".join(d.get("errors", [])),
         "solve_s": round(r["solve_s"], 2),
-        "step_max_ms": round(d.get("step_max_ms", 0), 1),
+        "step_max_ms": (round(d["step_max_ms"], 3)
+                        if d.get("step_max_ms") is not None else ""),
+        "attempt_max_ms": (round(d["attempt_max_ms"], 3)
+                           if d.get("attempt_max_ms") is not None else ""),
+        "verification_state": d.get("verification_state", ""),
+        "energy_checked": d.get("energy_checked", ""),
+        "charge_compliance": d.get("charge_compliance", ""),
         "peak_mem_mb": round(r["peak_mem_mb"], 1),
         "json": relpath_res(r["json"]),
         "log": relpath_res(r["log"]),

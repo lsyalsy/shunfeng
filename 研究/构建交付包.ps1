@@ -6,7 +6,7 @@
 # 只复制 最终选型.json 中的五套 plan/paths，不混入实验输出。
 # 不随包分发内部 verifier、批量实验工具、研究结论和任意 N 主表。
 
-param([switch]$NoZip)
+param([switch]$NoZip, [switch]$HistoricalRelease)
 
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -43,6 +43,70 @@ if ($gitStatus) {
     throw "工作区存在未提交改动，不能构建正式包：`n$gitStatus`n请先提交并在最终提交上重建。"
 }
 if ($gitDescribe -match "dirty") { throw "Git 版本仍为 dirty：$gitDescribe" }
+
+# 复制前核对冻结记录中的原始轨迹哈希。不能先复制本地 CSV、再根据复制后
+# 的文件重算 SHA256SUMS，否则被替换的忽略轨迹也能得到“自洽”的新清单。
+$freezeCsv = Join-Path $res "最终冻结\冻结记录.csv"
+if (-not (Test-Path $freezeCsv)) { throw "缺少冻结记录：$freezeCsv" }
+$freezeRows = Import-Csv $freezeCsv
+foreach ($item in $selection) {
+    $tag = [string]$item.tag
+    if ($tag -notmatch '^(?<case>M\d+_\d+)_(?<n>\d+)agv_final$') {
+        throw "最终选型标签无法解析：$tag"
+    }
+    $caseId = $Matches.case
+    $n = [int]$Matches.n
+    $record = @($freezeRows | Where-Object {
+        $_.case -eq $caseId -and [int]$_.N -eq $n -and $_.status -eq 'pass'
+    })
+    if ($record.Count -ne 1) {
+        throw "冻结记录中 $caseId N=$n 的 pass 行应为 1，实际 $($record.Count)"
+    }
+    foreach ($kind in @("plan", "paths")) {
+        $src = Join-Path $res "code\output\${kind}_${tag}.csv"
+        if (-not (Test-Path $src)) { throw "缺少冻结轨迹：$src" }
+        $expected = [string]$record[0]."${kind}_sha256"
+        if ([string]::IsNullOrWhiteSpace($expected)) {
+            throw "冻结记录缺少 ${kind}_sha256：$caseId N=$n"
+        }
+        $actual = (Get-FileHash $src -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected.Trim().ToLowerInvariant()) {
+            throw "$caseId N=$n 的 $kind 与冻结记录不一致，禁止重建正式包"
+        }
+    }
+}
+$pythonExe = "D:\SoftWare\Anaconda\anaconda\envs\Shunfeng_env\python.exe"
+if (-not (Test-Path $pythonExe)) { $pythonExe = "python" }
+$checkArgs = @((Join-Path $res "分析脚本\check_release.py"), "--skip-zip")
+if ($HistoricalRelease) { $checkArgs += "--historical-release" }
+& $pythonExe @checkArgs
+if ($LASTEXITCODE -ne 0) {
+    if ($HistoricalRelease) {
+        throw "历史产物一致性检查失败，禁止重建 v1.3.0 包"
+    }
+    throw "新发布验收失败；如仅复核历史 v1.3.0，请显式使用 -HistoricalRelease"
+}
+if (-not $HistoricalRelease) {
+    foreach ($item in $selection) {
+        $metricPath = Join-Path $res "最终冻结\metrics_$($item.tag).json"
+        if (-not (Test-Path $metricPath)) { throw "缺少最终 metrics：$metricPath" }
+        $metric = Get-Content $metricPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($metric.verification_state -ne "passed" -or $metric.energy_checked -ne $true) {
+            throw "$($item.tag) 缺少独立校验或能量核验，禁止作为新发布"
+        }
+        if ($metric.charge_compliance -ne "passed") {
+            throw "$($item.tag) 缺少 charge_compliance=passed，禁止作为新发布"
+        }
+        foreach ($field in @("step_max_ms", "attempt_max_ms")) {
+            $value = $metric.$field
+            if ($null -eq $value -or [double]$value -gt 100) {
+                throw "$($item.tag) 的 $field 缺失或超过内部加严 100ms，禁止作为新发布"
+            }
+        }
+    }
+} else {
+    Write-Host "历史模式：仅复核 v1.3.0 原冻结产物，不代表全项官方验收。"
+}
 
 Write-Host "== 2/6 在临时目录构建，不触碰旧交付包 =="
 New-Item -ItemType Directory -Path $stage -Force | Out-Null

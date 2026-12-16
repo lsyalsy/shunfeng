@@ -114,6 +114,9 @@ def main(argv=None):
                     help="开发阶段允许工作区有改动；正式发布不得使用")
     ap.add_argument("--skip-zip", action="store_true",
                     help="只检查研究区；不检查 ZIP 和解压目录")
+    ap.add_argument("--historical-release", action="store_true",
+                    help="仅复核 v1.3.0 历史产物；豁免新增性能/充电字段，"
+                         "但仍核对冻结哈希，不代表全项官方验收")
     args = ap.parse_args(argv)
 
     scan_path = os.path.join(OUT, "官方档位扫描_official.csv")
@@ -166,8 +169,19 @@ def main(argv=None):
         check(d["last_finish"] <= 4800 and d.get("beyond_horizon", 0) == 0,
               f"{case} 动作/放笼超出 4800 秒")
         check(d["solve_s"] <= 120, f"{case} 求解超过 120 秒")
-        check(d.get("verification_state", "passed") == "passed",
-              f"{case} 未记录为已独立校验")
+        if not args.historical_release:
+            check(d.get("verification_state") == "passed",
+                  f"{case} 未记录为已独立校验")
+            check(d.get("energy_checked") is True,
+                  f"{case} 未记录电量核验通过")
+            check(d.get("charge_compliance") == "passed",
+                  f"{case} 缺少完整充电/FIFO 合规证据")
+            for field in ("step_max_ms", "attempt_max_ms"):
+                value = d.get(field)
+                check(isinstance(value, (int, float)) and value <= 100,
+                      f"{case} {field} 缺失或超过内部加严 100ms：{value}")
+        else:
+            notes.append(f"{case} 按历史模式复核；新增性能/充电证据不作为 v1.3.0 重发依据")
         for kind, field in (("plan", "plan_sha256"), ("paths", "paths_sha256")):
             p = os.path.join(OUT, f"{kind}_{tag}.csv")
             check(os.path.isfile(p), f"缺少冻结轨迹：{p}")

@@ -1,0 +1,11 @@
+package: 顺丰杯_算法代码交接包_3dea546_20261215
+package_type: research-code-snapshot
+commit: 3dea54692a2e901c81f780d8fee7c38e56ea21bf
+branch: fix/generalized-scheduling
+base_tag: v1.3.0-official
+commits_after_base_tag: 9
+generated_at: 2026-12-15
+source_paths: 研究/code/*.py, 研究/code/requirements.txt, 研究/data/正式实验/*
+recommended_test_preset: sipp200_research (M10_3000, N=200, tail_guard=50, window_boost=60, spacetime_fallback=true, sipp_weight=2, sipp_time_ms=80)
+verified_with: Python 3.13.18 / numpy 2.5.4 / numba 0.68.1
+notes: 研究分支快照，不是 v1.3.0-official 正式冻结交付包；代码与 commit 一致，工作区未提交改动未纳入。

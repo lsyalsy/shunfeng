@@ -53,6 +53,7 @@ class Grid:
         self.local_cache_budget = 128 * 1024 * 1024
         self.use_numba = False
         self.use_numba_path = False
+        self.numba_path_min_dist = 40
         self._numba_bfs = None
         self._numba_path = None
         self._path_buf = None
@@ -321,6 +322,25 @@ class Grid:
                 self.local_cache_bytes += nbytes
         return self.path(start, goal, d, head)
 
+    def warm_numba_path(self):
+        """在派单预处理阶段完成路径内核编译与工作区分配。
+
+        这是与距离场预计算同类的初始化，计入 solve_s，不隐藏在某次候选
+        serve 的计时里。Numba 不可用时保持纯 Python 路径实现。
+        """
+        if not self.use_numba_path or self._numba_path is not None:
+            return
+        try:
+            from fast_kernels import greedy_path
+        except ImportError:
+            self.use_numba_path = False
+            return
+        self._numba_path = greedy_path
+        if self._path_buf is None:
+            self._path_buf = np.empty((self.nx * self.ny, 2), dtype=np.int32)
+        field = np.zeros((self.nx, self.ny), dtype=np.int32)
+        self._numba_path(self.free, field, 0, 0, 0, 0, 0, self._path_buf)
+
     def path(self, start: Coord, goal: Coord, field: np.ndarray, head: int = 0,
              origin=(0, 0), box=None):
         """沿距离场贪心下降取一条最短路；同层优先保持当前朝向以减少转向。
@@ -332,7 +352,9 @@ class Grid:
         if box is not None and not (box[0] <= start[0] < box[2]
                                     and box[1] <= start[1] < box[3]):
             return None
-        if self.use_numba_path and origin == (0, 0):
+        if (self.use_numba_path and origin == (0, 0)
+                and abs(start[0] - goal[0]) + abs(start[1] - goal[1])
+                >= self.numba_path_min_dist):
             if self._numba_path is None:
                 try:
                     from fast_kernels import greedy_path
@@ -357,24 +379,27 @@ class Grid:
         if field[sx, sy] >= INF:
             return None
         path = [start]
-        cur = (sx, sy)
+        cx, cy = sx, sy
         hd = head
-        while cur != (gx, gy):
-            cx, cy = cur
+        nx_field, ny_field = field.shape
+        free = self.free
+        dirs = DIRS
+        while cx != gx or cy != gy:
             bd = field[cx, cy]
-            best = None
-            for i, (dx, dy) in enumerate(DIRS):
+            best_dir = -1
+            best_x = best_y = -1
+            for i in range(4):
+                dx, dy = dirs[i]
                 x, y = cx + dx, cy + dy
-                if (0 <= x < field.shape[0] and 0 <= y < field.shape[1]
-                        and self.free[x + ox, y + oy]):
-                    if field[x, y] < bd:
-                        if best is None or (i == hd and best[0] != hd):
-                            best = (i, (x, y))
-            if best is None:
+                if (0 <= x < nx_field and 0 <= y < ny_field
+                        and free[x + ox, y + oy] and field[x, y] < bd):
+                    if best_dir < 0 or (i == hd and best_dir != hd):
+                        best_dir, best_x, best_y = i, x, y
+            if best_dir < 0:
                 return None
-            hd = best[0]
-            cur = best[1]
-            path.append((cur[0] + ox, cur[1] + oy))
+            hd = best_dir
+            cx, cy = best_x, best_y
+            path.append((cx + ox, cy + oy))
         return path
 
 
@@ -395,6 +420,10 @@ class Reservation:
         # 区间与 occ 同步增加，不随查询膨胀为逐秒 Python 对象。
         self.car_intervals: dict[int, list[tuple]] = {}
         self.interval_index: dict[Coord, list[tuple]] = {}
+        # 任何占用、停车或索引重建都递增；供 SIPP 安全区间等派生缓存
+        # 做精确失效，不能只依赖 Planner 的任务提交计数（充电/归位也会
+        # 直接修改预约表）。
+        self.revision = 0
 
     def _row(self, cell: Coord):
         row = self.occ.get(cell)
@@ -471,14 +500,21 @@ class Reservation:
             i = j
         if prev is not None and occ and occ[0][1] != prev[1]:
             self.edges.add((prev[1], occ[0][1], prev[0]))
+        if occ:
+            self.revision += 1
 
     def set_park(self, cell: Coord, me: int, t: int):
-        self.park[cell] = (me, t)
+        old = self.park.get(cell)
+        value = (me, t)
+        if old != value:
+            self.park[cell] = value
+            self.revision += 1
 
     def clear_park(self, cell: Coord, me: int):
         p = self.park.get(cell)
         if p is not None and p[0] == me:
             del self.park[cell]
+            self.revision += 1
 
     def rebuild_index(self):
         """从 car_intervals 重建格→区间索引（回滚/撤销后使用）。"""
@@ -486,6 +522,7 @@ class Reservation:
         for me, intervals in self.car_intervals.items():
             for t0, t1, cell in intervals:
                 self.interval_index.setdefault(cell, []).append((t0, t1, me))
+        self.revision += 1
 
 
 

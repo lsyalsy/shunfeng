@@ -546,9 +546,10 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                         energy_reserve_bad += 1
                 act = acts[t]
                 cell = cells[t]
+                cell_xy = divmod(cell, ny)
                 if act == ACT["charge"]:
                     charge_seconds += 1
-                    if cell not in chargers:
+                    if cell_xy not in chargers:
                         bad_charge_location += 1
                     key = (cell, t)
                     if key in charge_occupied and charge_occupied[key] != v:
@@ -562,11 +563,12 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                     needs_charge = False
                     was_charging = True
                 else:
-                    if act in WORK:
-                        soc -= work_rate
+                    # 先检查上一充电秒是否已满，再扣离开动作的工作能耗；
+                    # t=0 是初始快照，不计一个工作秒。
                     if was_charging and soc < capacity_ws - 1e-6:
-                        # 官方要求充至满电离开；充电后仍未充满便执行其他动作。
                         left_before_full += 1
+                    if t >= 1 and act in WORK:
+                        soc -= work_rate
                     was_charging = False
                     if soc < low_fraction * capacity_ws:
                         needs_charge = True

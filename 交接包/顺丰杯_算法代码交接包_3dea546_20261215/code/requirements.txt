@@ -1,0 +1,10 @@
+# SFCUP 1.3 - AGV 搬运路径冲突消解与效率优化
+# Install: pip install -r requirements.txt
+# Tested with Python 3.13.18 / numpy 2.5.4
+numpy>=1.24,<3
+
+# BFS 机器码加速；缺失时自动回退到 NumPy，不影响结果正确性。
+numba>=0.60
+
+# 出图工具依赖（本交付包未包含绘图模块，可不安）
+# matplotlib>=3.6,<4

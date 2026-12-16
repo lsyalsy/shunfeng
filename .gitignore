@@ -55,6 +55,9 @@ __pycache__/
 研究/code/output/viewer_*.html
 研究/code/output/fig_*.png
 
+# 算法版本中心的只读 Git 快照（可由白名单 commit 重建）
+研究/gazebo_replay/algorithm_snapshots/
+
 # Spec 工作流的过程产物（保留在本地，不随代码提交）
 .trae/
 

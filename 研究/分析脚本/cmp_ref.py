@@ -128,7 +128,47 @@ def verify_trajectory_binding(metrics, plan_csv, path_csv):
     return fleet_kind
 
 
-def verify_tag(tag: str):
+def verify_frozen_record_binding(tag: str, plan_csv: str, path_csv: str,
+                                 freeze_dir: str | None = None):
+    """最终选型必须匹配冻结记录，不能因旧 metrics 无 trajectory 而豁免。"""
+    import hashlib
+    freeze_dir = freeze_dir or FINAL_DIR
+    record_path = os.path.join(freeze_dir, "冻结记录.csv")
+    if not os.path.isfile(record_path):
+        raise ValueError("最终对照缺少冻结记录.csv")
+    parsed = parse_case_tag(tag)
+    if parsed is None:
+        raise ValueError(f"非标准结果标签：{tag}")
+    mp_name, case, n, _ = parsed
+    case_id = f"{mp_name}_{case}"
+    with open(record_path, encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    candidates = [r for r in rows
+                  if r.get("case") == case_id and str(r.get("N")) == str(n)
+                  and r.get("status") == "pass"]
+    if len(candidates) != 1:
+        raise ValueError(f"{case_id} N={n} 的冻结 pass 记录应为 1 条，实际 {len(candidates)}")
+    record = candidates[0]
+
+    def digest(path):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(8 << 20), b""):
+                h.update(block)
+        return h.hexdigest()
+
+    for role, path in (("plan", plan_csv), ("paths", path_csv)):
+        expected = (record.get(f"{role}_sha256") or "").strip().lower()
+        if not expected:
+            raise ValueError(f"冻结记录缺少 {role}_sha256：{tag}")
+        actual = digest(path)
+        if actual != expected:
+            raise ValueError(
+                f"{tag} 当前 {role} 与冻结记录 SHA256 不一致；"
+                "禁止用错位轨迹通过 --final")
+
+
+def verify_tag(tag: str, require_frozen: bool = False):
     """对导出 plan/paths 执行完整独立校验，返回 (report, errors)。"""
     parsed = parse_case_tag(tag)
     if parsed is None:
@@ -155,6 +195,8 @@ def verify_tag(tag: str):
         # 历史 original 结果可能只保留 plan/paths；维持 --all 兼容。
         # 改配比实验必须有同次 metrics，不能默认按 original 验车。
         fleet_kind = "original"
+    if require_frozen:
+        verify_frozen_record_binding(tag, plan_csv, path_csv)
     rep = verify(mp, tp, plan_csv, path_csv, horizon=SIM_END,
                  warm=WARM, win_end=WIN_END, fleet_path=fp,
                  fleet_kind=fleet_kind, fleet_n=n,
@@ -212,6 +254,7 @@ def main(argv=None):
                       if parse_case_tag(os.path.basename(p)[5:-4]) is not None)
     else:
         tags = final_tags()
+    strict_final = bool(args.final or not args.tags and not args.all)
 
     print(f"{'方案':<30}{'窗内':>10}{'期初':>8}{'期末':>8}{'结束':>8}"
           f"{'最长单笼':>12}{'最后放笼':>12}{'里程':>12}{'超时':>7}{'缺失':>7}")
@@ -222,7 +265,8 @@ def main(argv=None):
             tag, key, m = metrics(tag)
             failed = compare(key, m)
             try:
-                verification, verify_errors = verify_tag(tag)
+                verification, verify_errors = verify_tag(
+                    tag, require_frozen=strict_final)
                 m["cell_conflicts"] = verification["cell_conflicts"]
                 m["edge_conflicts"] = verification["edge_conflicts"]
                 m["energy_checked"] = verification["energy_checked"]

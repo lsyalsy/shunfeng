@@ -234,6 +234,57 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
             self.assertEqual(cmp_ref.verify_trajectory_binding(
                 {"fleet_kind": "original"}, plan, paths), "original")
 
+    def test_final_requires_frozen_record_hash_even_for_legacy_metrics(self):
+        script = os.path.abspath(os.path.join(
+            HERE, "..", "分析脚本", "cmp_ref.py"))
+        sys.path.insert(0, os.path.dirname(script))
+        import cmp_ref
+        import hashlib
+        with tempfile.TemporaryDirectory(prefix="sf_frozen_bind_") as d:
+            plan = os.path.join(d, "plan_M10_3000_200agv_final.csv")
+            paths = os.path.join(d, "paths_M10_3000_200agv_final.csv")
+            record = os.path.join(d, "冻结记录.csv")
+            with open(plan, "wb") as f:
+                f.write(b"plan")
+            with open(paths, "wb") as f:
+                f.write(b"paths")
+
+            def digest(path):
+                with open(path, "rb") as f:
+                    return hashlib.sha256(f.read()).hexdigest()
+
+            fields = ["case", "N", "status", "plan_sha256", "paths_sha256"]
+            with open(record, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=fields)
+                w.writeheader()
+                w.writerow(dict(case="M10_3000", N=200, status="pass",
+                                plan_sha256=digest(plan), paths_sha256=digest(paths)))
+            cmp_ref.verify_frozen_record_binding(
+                "M10_3000_200agv_final", plan, paths, d)
+            with open(plan, "ab") as f:
+                f.write(b"-changed")
+            with self.assertRaises(ValueError):
+                cmp_ref.verify_frozen_record_binding(
+                    "M10_3000_200agv_final", plan, paths, d)
+            with open(record, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=fields)
+                w.writeheader()
+                w.writerow(dict(case="M10_3000", N=200, status="pass",
+                                plan_sha256="", paths_sha256=digest(paths)))
+            with self.assertRaises(ValueError):
+                cmp_ref.verify_frozen_record_binding(
+                    "M10_3000_200agv_final", plan, paths, d)
+
+    def test_freeze_final_identity_gate(self):
+        script = os.path.abspath(os.path.join(
+            HERE, "..", "分析脚本", "freeze_final.py"))
+        sys.path.insert(0, os.path.dirname(script))
+        import freeze_final as ff
+        self.assertIsNone(ff.final_release_identity_error("a", "a", "", "tag"))
+        self.assertIn("不是", ff.final_release_identity_error("head", "tag", "", "tag"))
+        self.assertIn("未提交改动", ff.final_release_identity_error("a", "a", " M x", "tag"))
+        self.assertIn("annotated", ff.final_release_identity_error("a", "a", "", "commit"))
+
     def test_freeze_record_accepts_mixed_success_and_error_rows(self):
         script = os.path.abspath(os.path.join(
             HERE, "..", "分析脚本", "freeze_final.py"))
@@ -277,6 +328,7 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
         out = code / "output"
         docs = res / "文档"
         (res / "data" / "正式实验").mkdir(parents=True)
+        (res / "最终冻结").mkdir(parents=True)
         out.mkdir(parents=True)
         docs.mkdir(parents=True)
         for name in ("core.py", "data_io.py", "fast_kernels.py", "planner.py",
@@ -291,15 +343,36 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
         cases = [("M10_3000", 200), ("M10_4500", 300), ("M10_6000", 400),
                  ("M05_4500", 300), ("M20_4500", 300)]
         selection = []
+        freeze_rows = []
         for case, n in cases:
             tag = f"{case}_{n}agv_final"
             selection.append(dict(case=case, N=n, tag=tag))
+            row = dict(case=case, N=n, status="pass")
+            (res / "最终冻结" / f"metrics_{tag}.json").write_text(json.dumps({
+                "verification_state": "passed", "energy_checked": True,
+                "charge_compliance": "passed", "step_max_ms": 50,
+                "attempt_max_ms": 40, "synthetic_package_fixture": True,
+            }), encoding="utf-8")
             for kind in ("plan", "paths"):
-                (out / f"{kind}_{tag}.csv").write_text(
-                    f"{kind},{case}\n", encoding="utf-8-sig")
+                path = out / f"{kind}_{tag}.csv"
+                path.write_text(f"{kind},{case}\n", encoding="utf-8-sig")
+                row[f"{kind}_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            freeze_rows.append(row)
+        with open(res / "最终冻结" / "冻结记录.csv", "w",
+                  encoding="utf-8-sig", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=[
+                "case", "N", "status", "plan_sha256", "paths_sha256"])
+            w.writeheader()
+            w.writerows(freeze_rows)
         (out / "最终选型.json").write_text(
             json.dumps({"selection": selection}, ensure_ascii=False),
             encoding="utf-8")
+        # 沙箱没有完整官方输入，不能运行真实 check_release；用同路径的
+        # 成功桩验证构建脚本确实调用门禁，真实仓库另跑完整检查。
+        analysis = res / "分析脚本"
+        analysis.mkdir()
+        (analysis / "check_release.py").write_text(
+            "import sys\nsys.exit(0)\n", encoding="utf-8")
         script = os.path.abspath(os.path.join(
             HERE, "..", "构建交付包.ps1"))
         with open(script, encoding="utf-8-sig") as f:
@@ -375,6 +448,23 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
                 self.assertIn("git_commit=abc", version)
             with open(os.path.join(d, "交付包SHA256.txt"), encoding="utf-8-sig") as f:
                 self.assertIn("abc", f.read())
+
+    def test_packaging_rejects_trajectory_mismatch_before_replace(self):
+        with tempfile.TemporaryDirectory(prefix="sf_pack_hash_gate_") as d:
+            ps1, env = self.prepare_package_sandbox(d, "match")
+            old_zip = os.path.join(d, "顺丰杯_赛题1.3_交付包.zip")
+            with open(old_zip, "wb") as f:
+                f.write(b"old-zip")
+            target = os.path.join(
+                d, "研究", "code", "output",
+                "plan_M10_3000_200agv_final.csv")
+            with open(target, "ab") as f:
+                f.write(b"tampered")
+            p = self.run_package_script(ps1, env)
+            self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertIn("与冻结记录不一致", p.stdout + p.stderr)
+            with open(old_zip, "rb") as f:
+                self.assertEqual(f.read(), b"old-zip")
 
     def test_packaging_replacement_failure_restores_old_outputs(self):
         with tempfile.TemporaryDirectory(prefix="sf_pack_rollback_") as d:

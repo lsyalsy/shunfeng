@@ -98,6 +98,9 @@ def main():
     ap.add_argument("--fleet-kind", default="original",
                     choices=["original", "omni_first", "all_omni", "all_diff"])
     ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--arrive-window", default=None,
+                    help="仅研究诊断：保留 arrive 在 [起,止] 的任务；"
+                         "必须与 research 标签同用，不产生完整算例结论")
     ap.add_argument("--viz", type=int, default=0)
     ap.add_argument("--tag", default="",
                     help="标准标签须与地图/强度/N一致；任意 N 用 research-* 后缀")
@@ -131,6 +134,17 @@ def main():
     if args.limit and args.tag and not tag.endswith(f"_limit{args.limit}"):
         raise SystemExit("--limit 与自定义标签同用时，标签必须以 "
                          f"_limit{args.limit} 结尾，并使用 research-* 后缀")
+    arrive_window = None
+    if args.arrive_window:
+        if not args.tag or "research" not in tag:
+            raise SystemExit("--arrive-window 只允许用于显式 research 诊断标签")
+        try:
+            raw0, raw1 = args.arrive_window.split(",", 1)
+            arrive_window = (float(raw0), float(raw1))
+            if arrive_window[0] < 0 or arrive_window[1] < arrive_window[0]:
+                raise ValueError
+        except (ValueError, TypeError):
+            raise SystemExit("--arrive-window 格式必须为 起始秒,结束秒")
 
     base = args.base or find_base(HERE, args.map, args.case)
     mp, tp, fp = resolve_paths(base, args.map, args.case)
@@ -144,6 +158,13 @@ def main():
     sc = load_map(mp)
     sc = load_fleet(sc, fp, max_n=args.agv, fleet_kind=args.fleet_kind)
     tasks = load_tasks(sc, tp, limit=args.limit)
+    if arrive_window is not None:
+        t0_arrive, t1_arrive = arrive_window
+        tasks = [t for t in tasks if t0_arrive <= t.arrive <= t1_arrive]
+        if not tasks:
+            raise SystemExit("--arrive-window 内没有任务")
+        print(f"[研究诊断] 仅保留到达 [{t0_arrive},{t1_arrive}] 的 "
+              f"{len(tasks)} 单；不得作为完整算例/参照结论")
     n_omni = sc.kinds.count("omni")
     n_diff = sc.kinds.count("diff")
     print(f"地图 {sc.name} {sc.nx}x{sc.ny}，障碍 {len(sc.blocked)}；"
@@ -155,6 +176,16 @@ def main():
                 sc.starts[i], int(round(4.0 * 3600 * sc.soc0[i])))
             for i in range(len(sc.starts))]
     overrides = planner_overrides(args.set)
+    from acceptance import REFERENCE
+    ref = REFERENCE.get(f"{sc.name}_{args.case}")
+    if overrides.get("single_deadline_order") and ref:
+        overrides.setdefault("single_order_limit", ref["single"])
+    if overrides.get("restart_accept_best"):
+        # 只提供质量目标，不改变 deadline、候选排除或提交前硬检查。
+        if ref:
+            overrides.setdefault("quality_last", ref["last"])
+            overrides.setdefault("quality_single", ref["single"])
+            overrides.setdefault("quality_window", ref["window"])
     pl = Planner(sc, grid, cars, tasks, horizon=SIM_END, **overrides)
     pl.prepare()
     done = pl.dispatch()
@@ -170,6 +201,22 @@ def main():
     export_s = time.perf_counter() - t_export
     trajectory = trajectory_identity(plan_csv, path_csv)
     t_verify = time.perf_counter()
+    charge_audit_result = None
+    if verify is not None and not args.no_verify:
+        try:
+            from charge_audit import audit_paths
+            charge_audit_result = audit_paths(
+                path_csv, mp, fleet_csv=fp, plan_csv=plan_csv,
+                horizon=SIM_END,
+                capacity_kwh=float(sc.params.get("满电容量(千瓦时)", 4.0)),
+                charge_kw=float(sc.params.get("充电功率(千瓦)", 8.0)),
+                work_kw=float(sc.params.get("工作功率(千瓦)", 1.0)))
+        except Exception as exc:  # 审计失败必须显式进入 metrics，不能静默跳过
+            charge_audit_result = {
+                "passed": False,
+                "errors": [f"charge_audit_error: {type(exc).__name__}: {exc}"],
+                "unchecked": ["charge_audit_unavailable"],
+            }
 
     steps = pl.step_ms
     print("=" * 78)
@@ -188,9 +235,11 @@ def main():
     print(f"路径方案            : {path_csv}")
     print("=" * 78)
 
-    if verify is None or args.no_verify:
+    if verify is None or args.no_verify or arrive_window is not None:
         verify_s = None
-        verification_state = "unavailable" if verify is None else "skipped"
+        verification_state = ("unavailable" if verify is None else
+                              "skipped_partial_research"
+                              if arrive_window is not None else "skipped")
         # 未执行独立校验：只按求解结果统计客观指标，不做合规判定。
         amap = {t.tid: t for t in tasks}
         fin = {r["tid"]: r["finish"] for r in pl.plan_rows}
@@ -247,8 +296,26 @@ def main():
                        depreciation=dep, electricity=e_cost,
                        total_cost=e_cost + dep, utilization=util,
                        tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
+                       arrive_window=arrive_window,
+                       research_partial_dataset=arrive_window is not None,
                        planner_overrides=overrides, dataset=data_identity,
                        verification_state=verification_state,
+                       fail_reasons=pl.fail_reasons,
+                       slow_steps=sorted(pl.slow_steps,
+                                         key=lambda z: -z["ms"])[:100],
+                       slow_attempts=sorted(getattr(pl, "slow_attempts", []),
+                                            key=lambda z: -z["ms"])[:100],
+                       empty_failure_cache_hits=getattr(
+                           pl, "empty_failure_cache_hits", 0),
+                       safe_interval_cache_hits=getattr(
+                           pl, "safe_interval_cache_hits", 0),
+                       sipp_state_budget_exhausted=getattr(
+                           pl, "_sipp_state_budget_exhausted", 0),
+                       stage_stats=pl.stage_stats,
+                       stage_time={k: round(v, 3)
+                                   for k, v in pl.stage_time.items()},
+                       sipp_stats={k: {**v, "seconds": round(v["seconds"], 3)}
+                                   for k, v in getattr(pl, "sipp_stats", {}).items()},
                        plan_csv=plan_csv, path_csv=path_csv,
                        trajectory=trajectory)
             with open(args.json, "w", encoding="utf-8") as f:
@@ -287,6 +354,11 @@ def main():
                 local_cache_mb=round(grid.local_cache_bytes / 1048576, 1),
                 path_cache_evictions=pl.path_cache_evictions,
                 path_cache_hits=pl.path_cache_hits,
+                empty_failure_cache_hits=getattr(pl, "empty_failure_cache_hits", 0),
+                safe_interval_cache_hits=getattr(
+                    pl, "safe_interval_cache_hits", 0),
+                sipp_state_budget_exhausted=getattr(
+                    pl, "_sipp_state_budget_exhausted", 0),
                 field_cache_hits=pl.field_cache_hits,
                 attempt_mean_ms=(sum(pl.attempt_ms) / len(pl.attempt_ms)
                                  if pl.attempt_ms else 0),
@@ -299,16 +371,52 @@ def main():
                 depreciation=dep, electricity=e_cost, total_cost=e_cost + dep,
                 utilization=util, plan_csv=plan_csv, path_csv=path_csv,
                 tag=tag, fleet_kind=args.fleet_kind, limit=args.limit,
+                arrive_window=arrive_window,
+                research_partial_dataset=arrive_window is not None,
                 planner_overrides=overrides, dataset=data_identity,
                 verification_state=verification_state,
+                energy_checked=bool(rep.get("energy_checked")),
+                charge_compliance=("passed" if (
+                    charge_audit_result and charge_audit_result.get("passed")
+                    and not charge_audit_result.get("errors")
+                    and not getattr(pl, "charge_blocked", [])) else "failed"),
+                charge_audit=charge_audit_result,
+                charge_receipts=getattr(pl, "charge_receipts", []),
+                charge_blocked=getattr(pl, "charge_blocked", []),
                 fail_reasons=pl.fail_reasons, trajectory=trajectory,
+                task_budget_pauses=sorted(
+                    getattr(pl, "task_budget_pauses", []),
+                    key=lambda z: -float(z.get("attempts_ms") or 0))[:100],
+                task_budget_pause_count=len(
+                    getattr(pl, "task_budget_pauses", [])),
+                task_candidates_unexhausted=getattr(
+                    pl, "_task_attempt_cursor", {}),
+                task_timing=[
+                    dict(task=tid, total_step_ms=round(ms, 3),
+                         total_attempt_ms=round(
+                             getattr(pl, "task_attempt_ms", {}).get(tid, 0.0), 3),
+                         total_candidate_ms=round(
+                             getattr(pl, "task_candidate_ms", {}).get(tid, 0.0), 3),
+                         steps=getattr(pl, "task_step_counts", {}).get(tid, 0))
+                    for tid, ms in sorted(
+                        getattr(pl, "task_step_ms", {}).items(),
+                        key=lambda item: -item[1])[:100]],
+                task_step_total_max_ms=round(
+                    max(getattr(pl, "task_step_ms", {}).values(), default=0.0), 3),
+                task_round_step_max_ms=round(
+                    max(getattr(pl, "task_round_step_ms", {}).values(),
+                        default=0.0), 3),
                 sipp_stats={k: {**v, "seconds": round(v["seconds"], 3)}
                             for k, v in getattr(pl, "sipp_stats", {}).items()},
                 stage_stats=pl.stage_stats,
                 stage_time={k: round(v, 3) for k, v in pl.stage_time.items()},
                 slow_steps=sorted(pl.slow_steps, key=lambda z: -z["ms"])[:100],
+                slow_attempts=sorted(getattr(pl, "slow_attempts", []),
+                                     key=lambda z: -z["ms"])[:100],
                 failure_trace=pl.failure_trace,
-                task_trace=pl.task_trace))
+                task_trace=pl.task_trace,
+                best_restart_seed=getattr(pl, "best_restart_seed", 0),
+                restart_history=getattr(pl, "restart_history", [])))
             with open(args.json, "w", encoding="utf-8") as f:
                 json.dump(out, f, ensure_ascii=False, indent=1)
         print("—— 独立逐秒校验结果（只读导出文件）——")

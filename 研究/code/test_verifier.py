@@ -224,6 +224,24 @@ class VerifierFaultTests(unittest.TestCase):
         self.write_paths(trace)
         self.assert_has_error("动作与位移不一致")
 
+    def test_charge_cell_coordinates_use_xy_not_flat_index(self):
+        with open(self.map_p, encoding="utf-8") as f:
+            mp = json.load(f)
+        mp["充电位"] = [{"编号": "E1", "横坐标": 0, "纵坐标": 0}]
+        mp["运行参数"]["低电量触发(%)"] = 0
+        with open(self.map_p, "w", encoding="utf-8") as f:
+            json.dump(mp, f, ensure_ascii=False)
+        trace = [(x, y, a, h) for x, y, a, h in self.trace]
+        # 只验证充电位置把 flat cell 正确还原为 (x,y)；其他能量/任务
+        # 错误不是本测试的断言对象，满电离开由官方专项轨迹覆盖。
+        trace = [(0, 0, "charge" if 1 <= t <= 4 else a, h)
+                 for t, (x, y, a, h) in enumerate(trace)]
+        self.write_fleet(0, 0, "N", soc=100)
+        self.write_paths(trace)
+        rep = self.run_verify()
+        self.assertFalse(any("充电动作不在充电格" in e for e in rep["errors"]),
+                         rep["errors"])
+
     def test_soc_over_100_is_input_error(self):
         self.write_fleet(0, 1, "N", soc=101)
         self.assert_has_error("初始电量百分比非法")

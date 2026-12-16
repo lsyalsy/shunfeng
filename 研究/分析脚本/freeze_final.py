@@ -75,16 +75,59 @@ def write_freeze_record(out_dir, record_name, rows):
     os.replace(tmp, path)
 
 
+def final_release_identity_error(head, tag_commit, status, tag_type="tag"):
+    """纯函数：final 覆盖必须发生在指定正式 tag 的干净提交上。"""
+    if not head:
+        return "无法读取 Git HEAD，禁止 final 冻结"
+    if not tag_commit or tag_commit != head:
+        return (f"HEAD={head or '?'} 不是指定正式 tag 指向的提交 "
+                f"{tag_commit or '?'}；研究结果请使用 --variant research-*")
+    if tag_type != "tag":
+        return "正式 tag 必须是 annotated tag"
+    if status:
+        return "工作区存在未提交改动，禁止覆盖正式冻结：\n" + status[:2000]
+    return None
+
+
+def require_final_release_gate(tag="v1.3.0-official"):
+    import subprocess
+    root = os.path.dirname(RES)
+
+    def git(*args):
+        p = subprocess.run(["git", "-C", root, *args], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+    rc, head, err = git("rev-parse", "HEAD")
+    if rc != 0:
+        raise SystemExit("无法读取 Git HEAD，禁止 final 冻结：" + err)
+    rc, tag_commit, err = git("rev-list", "-n", "1", tag)
+    if rc != 0:
+        raise SystemExit(f"正式 tag {tag} 不存在，禁止 final 冻结：" + err)
+    rc, tag_type, _ = git("cat-file", "-t", tag)
+    rc2, status, _ = git("status", "--porcelain")
+    if rc2 != 0:
+        raise SystemExit("无法读取 Git 工作区状态，禁止 final 冻结")
+    error = final_release_identity_error(head, tag_commit, status, tag_type)
+    if error:
+        raise SystemExit(error)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeat", default=None, help="额外复跑一个算例，如 M10_3000")
     ap.add_argument("--variant", default="final",
                     help="输出标签后缀；泛化实验应使用 research-*，不得覆盖 final")
+    ap.add_argument("--release-tag", default="v1.3.0-official",
+                    help="final 模式必须精确指向 HEAD 的 annotated release tag")
     ap.add_argument("--set", action="append", default=[],
                     help="透传 Planner 参数，可重复；默认不覆盖任何参数")
     args = ap.parse_args()
     if args.variant != "final" and not args.variant.startswith("research-"):
         raise SystemExit("非 final 输出必须使用 research-* 后缀")
+    if args.variant == "final":
+        # 必须在创建日志、metrics 和轨迹之前失败，避免部分覆盖正式冻结。
+        require_final_release_gate(args.release_tag)
     from run_real import planner_overrides
     planner_overrides(args.set)  # 提前校验参数名和类型
     os.makedirs(DEST, exist_ok=True)

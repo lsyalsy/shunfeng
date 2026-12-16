@@ -36,6 +36,10 @@ class Scene:
     kinds: list = field(default_factory=list)
     headings: list = field(default_factory=list)
     soc0: list = field(default_factory=list)
+    # 以站点编号为键的 ChargingBay；放在默认字段末尾，保持测试中使用
+    # 位置参数构造 Scene 的兼容性。
+    charge_bays: dict = field(default_factory=dict)
+    station_csv: str | None = None
 
 
 @dataclass
@@ -80,9 +84,20 @@ def _cell(o) -> Coord:
     return (int(o["横坐标"]), int(o["纵坐标"]))
 
 
+def _wait_cells(objects) -> list[Coord]:
+    out = []
+    for o in objects:
+        if "按次序坐标" in o:
+            out.extend((int(x), int(y)) for x, y in o["按次序坐标"])
+        elif "横坐标" in o and "纵坐标" in o:
+            out.append(_cell(o))
+    return out
+
+
 def load_map(path: str) -> Scene:
     with open(path, encoding="utf-8") as f:
         m = json.load(f)
+    from charging import load_charging_bays
     return Scene(
         name=str(m.get("地图编号", os.path.splitext(os.path.basename(path))[0])),
         nx=int(m["列数"]), ny=int(m["行数"]),
@@ -91,8 +106,9 @@ def load_map(path: str) -> Scene:
         dpoints={o["编号"]: _cell(o) for o in m["下料点"]},
         cards={o["编号"]: _cell(o) for o in m["发运卡位"]},
         chargers=[_cell(o) for o in m["充电位"]],
-        waits=[_cell(o) for o in m["等候格"]],
+        waits=_wait_cells(m["等候格"]),
         params=m["运行参数"],
+        charge_bays=load_charging_bays(path),
     )
 
 
