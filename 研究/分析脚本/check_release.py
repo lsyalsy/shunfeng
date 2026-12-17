@@ -78,6 +78,11 @@ def load_metrics(path):
         return json.load(f)
 
 
+def verification_passed(metrics):
+    """只有显式 passed 才算已独立校验；缺失/失败/跳过都不得默认放行。"""
+    return metrics.get("verification_state") == "passed"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--allow-dirty", action="store_true",
@@ -136,7 +141,7 @@ def main(argv=None):
         check(d["last_finish"] <= 4800 and d.get("beyond_horizon", 0) == 0,
               f"{case} 动作/放笼超出 4800 秒")
         check(d["solve_s"] <= 120, f"{case} 求解超过 120 秒")
-        check(d.get("verification_state", "passed") == "passed",
+        check(verification_passed(d),
               f"{case} 未记录为已独立校验")
         for kind, field in (("plan", "plan_sha256"), ("paths", "paths_sha256")):
             p = os.path.join(OUT, f"{kind}_{tag}.csv")
