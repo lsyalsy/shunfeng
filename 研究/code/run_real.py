@@ -232,6 +232,10 @@ def main():
                      warm=WARM, win_end=WIN_END, limit=args.limit,
                      fleet_path=fp, fleet_kind=args.fleet_kind,
                      fleet_n=args.agv)
+        if rep["errors"]:
+            # 必须在写 JSON 之前更新；不能只在控制台打印后把状态留在 passed。
+            verify_failed = True
+            verification_state = "failed"
         dep = (120000 * n_omni + 100000 * n_diff) * (SIM_END / 3600.0) / 12000.0
         e_cost = rep["energy_kwh"] * 0.8
         util = rep["work_seconds"] / (SIM_END * max(len(cars), 1))
