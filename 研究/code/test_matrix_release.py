@@ -20,9 +20,10 @@ import run_matrix  # noqa: E402
 
 class MatrixTimeoutTests(unittest.TestCase):
     def test_stop_process_tree_kills_real_slow_process(self):
+        kwargs = {"start_new_session": True} if os.name != "nt" else {}
         child = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
         started = time.monotonic()
         try:
             run_matrix.stop_process_tree(child)

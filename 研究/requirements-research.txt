@@ -1,0 +1,12 @@
+# 研究、分析与论文工具的可选依赖（核心求解只需 code/requirements.txt）
+# 安装：python -m pip install -r requirements-research.txt
+-r code/requirements.txt
+
+# 出图（code/plotting.py 与分析脚本使用）
+matplotlib>=3.6,<4
+# 论文/一页总结 PDF 生成（论文/generate_pdf.py）
+reportlab>=4
+# PDF 版式与交付一致性检查（分析脚本/check_release.py）
+pymupdf>=1.24
+# 内存采样（分析脚本/freeze_final.py、fleet_bench.py，缺失时回退系统接口）
+psutil>=5

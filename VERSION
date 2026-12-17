@@ -1,0 +1,6 @@
+version=v1.3.0-official
+git_commit=2b9037eeda426e79df88562026cce74abb9c826b
+git_describe=v1.3.0-official
+data=研究/data/正式实验（官方原始数据，未修改）
+fleet_policy=前 N 台、原始车型配比
+official_n=100/200/300/400/500

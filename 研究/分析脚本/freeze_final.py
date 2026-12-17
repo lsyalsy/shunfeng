@@ -28,6 +28,19 @@ CASES = [("M10", "3000", 200), ("M10", "4500", 300),
 
 
 def peak_mem(pid):
+    if os.name != "nt":
+        try:
+            import psutil
+            return psutil.Process(pid).memory_info().rss / 1048576
+        except Exception:
+            try:
+                with open(f"/proc/{pid}/status", encoding="utf-8") as f:
+                    for line in f:
+                        if line.startswith("VmHWM:"):
+                            return float(line.split()[1]) / 1024.0
+            except OSError:
+                pass
+        return 0.0
     class PMC(ctypes.Structure):
         _fields_ = [("cb", ctypes.c_ulong), ("PageFaultCount", ctypes.c_ulong),
                     ("PeakWorkingSetSize", ctypes.c_size_t),

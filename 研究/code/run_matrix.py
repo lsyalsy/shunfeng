@@ -79,8 +79,19 @@ SCAN_COLS = ["算例", "N", "口径", "参数指纹", "状态", "失败项", "se
 
 
 def peak_working_set_mb(pid: int) -> float:
-    """读取进程峰值工作集；Windows 失败时返回 0，不影响主流程。"""
+    """读取进程峰值工作集；取不到时返回 0，不影响主流程。"""
     if os.name != "nt":
+        try:
+            import psutil
+            return psutil.Process(pid).memory_info().rss / 1048576.0
+        except Exception:
+            try:
+                with open(f"/proc/{pid}/status", encoding="utf-8") as f:
+                    for line in f:
+                        if line.startswith("VmHWM:"):
+                            return float(line.split()[1]) / 1024.0
+            except OSError:
+                pass
         return 0.0
     class PMC(ctypes.Structure):
         _fields_ = [("cb", ctypes.c_ulong), ("PageFaultCount", ctypes.c_ulong),
@@ -150,7 +161,13 @@ def stop_process_tree(p):
                        check=False)
     else:
         try:
-            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+            pgid = os.getpgid(p.pid)
+            # 子进程若未单独建会话，会与当前测试/父进程同组；此时只杀子进程，
+            # 避免把调用方整个进程组一起结束。
+            if pgid == os.getpgid(0):
+                p.kill()
+            else:
+                os.killpg(pgid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             p.kill()
     try:

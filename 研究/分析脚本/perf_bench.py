@@ -16,6 +16,7 @@ import inspect
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -26,7 +27,9 @@ CODE = os.path.join(RES, "code")
 RECORDS = os.path.join(RES, "性能优化记录")
 RUNS = os.path.join(RECORDS, "runs")
 CSV_PATH = os.path.join(RECORDS, "results.csv")
-GIT = r"D:\tools\idf-git\2.39.2\cmd\git.exe"
+GIT = (r"D:\tools\idf-git\2.39.2\cmd\git.exe"
+       if os.path.exists(r"D:\tools\idf-git\2.39.2\cmd\git.exe")
+       else (shutil.which("git") or "git"))
 
 # 当前 master 提交中记录的最小可行车数配置
 CASES = [

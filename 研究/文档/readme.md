@@ -13,6 +13,16 @@ python selftest.py                          # 小图全流程自检
 python run_real.py --map M10 --case 3000 --agv 200
 ```
 
+Linux/macOS 在仓库根目录执行：
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r 研究/code/requirements.txt
+# 可选：研究/分析/论文依赖（matplotlib、reportlab、pymupdf、psutil）
+.venv/bin/python -m pip install -r 研究/requirements-research.txt
+bash 研究/一键运行.sh
+```
+
 Windows 可双击 `一键运行.bat`，先运行自检，再运行 M10_3000@200。
 
 小样本调试：
@@ -45,9 +55,10 @@ python run_real.py --map M10 --case 3000 --agv 200 --tag rerun_m10_3000
 
 | 项 | 说明 |
 |---|---|
-| 系统 | Windows 10/11；Python 3.10+，已验证 3.13.18 |
-| 必需依赖 | `numpy>=1.24,<3`（实测 2.5.4） |
-| 可选加速 | `numba>=0.60`（实测 0.68.1）；缺失或导入失败时自动回退，不改变结果 |
+| 系统 | Windows 10/11 或 Linux/macOS；Python 3.10+，已验证 3.13.18（Windows）与 3.13.5（Linux） |
+| 必需依赖 | `numpy>=1.24,<3`（实测 2.5.4 / 2.5.3） |
+| 可选加速 | `numba>=0.60`（实测 0.68.1 / 0.67.0）；缺失或导入失败时自动回退，不改变结果 |
+| 研究/文档工具 | `matplotlib`、`reportlab`、`pymupdf`、`psutil`（见 `研究/requirements-research.txt`，可选） |
 | 内存 | 最终五例实测峰值工作集约 0.84–1.50 GB；建议预留 4 GB 以上 |
 | 其他 | 不需要 GPU、数据库或联网 |
 | 确定性 | 推荐设置 `PYTHONHASHSEED=0`；M10_3000 两次冻结运行的 plan/paths SHA256 完全一致 |
@@ -118,3 +129,10 @@ python run_real.py --base "D:\官方材料\赛题1.3配套材料" --map M05 --ca
 - 覆盖正式五例；`--limit`、非官方 N、全向优先/全向/差速实验不能替代正式原始配比结果。
 - 不把“全部任务完成”与“全面优于参照”混为一谈；每例是否达到吞吐、积压、单笼、末放和里程要求以 `官方档位扫描摘要.csv` 为准。
 - 本工程的内部校验用于自查，不等同于赛务官方校验器。
+
+## 十、交付包构建与跨平台说明
+
+- `研究/code/output/plan_*.csv`、`paths_*.csv`、根目录 `交付包/`、`顺丰杯_赛题1.3_交付包.zip` 与 `交付包SHA256.txt` 被 `.gitignore` 排除，克隆后需按第三节命令重跑五套 `*_final` 结果再构建。
+- Linux/macOS 使用 `python 研究/构建交付包.py`（支持 `--no-zip`、`--allow-dirty`），Windows 使用 `研究\构建交付包.ps1`。两者均按 `最终选型.json` 复制五套轨迹、重算包内 `SHA256SUMS.csv` 并生成 `官方档位扫描摘要.csv`。
+- `研究/论文/generate_pdf.py` 目前仍引用 Windows 的 `simsun.ttc` / `simhei.ttf` 字体；Linux 上重新生成论文 PDF 需先安装对应的 TTF 中文字体或调整字体路径。仓库内现有 PDF 可直接查看，`check_release.py` 用 PyMuPDF 解析，不依赖上述字体。
+- 云端 Linux 沙箱的实际配置与验证记录见 `研究/文档/环境配置与验证.md`。

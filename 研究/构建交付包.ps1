@@ -82,6 +82,7 @@ foreach ($f in @("readme.md", "使用说明.md", "赛题要求全景.md")) {
     Copy-Item (Join-Path $res "文档\$f") $pkg -Force
 }
 Copy-Item (Join-Path $res "一键运行.bat") $pkg -Force
+Copy-Item (Join-Path $res "一键运行.sh") $pkg -Force
 Copy-Item (Join-Path $res "最终结果说明.md") (Join-Path $pkg "结果说明.md") -Force
 $gitCommit = [string](& git -C $root rev-parse HEAD)
 $gitCommit = $gitCommit.Trim()
