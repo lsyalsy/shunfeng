@@ -1,0 +1,11 @@
+[
+  {
+    "case": "M20_4500",
+    "n": 400,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "reuse_empty_failures": true
+    },
+    "data_sha256": "cdb18f78161e4b174129105c1f5b030791f5fe4c9c332dba20834d1a5182b9b7"
+  }
+]

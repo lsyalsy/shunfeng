@@ -14,7 +14,7 @@ import charging
 
 RES = HERE.parent
 SPECIAL = RES / "赛题1.3配套材料" / "充电专项"
-FORMAL_MAP = RES / "赛题1.3配套材料" / "正式实验" / "地图" / "M10.json"
+FORMAL_MAP = RES / "data" / "正式实验" / "地图" / "M10.json"
 SPECIAL_MAP = SPECIAL.parent / "赛题二_地图.json"
 SPECIAL_STATIONS = SPECIAL / "站点与等候区.csv"
 
@@ -40,7 +40,7 @@ class ChargingBayTests(unittest.TestCase):
 
     def test_all_official_maps_have_unambiguous_layout(self):
         maps = [SPECIAL_MAP] + [
-            RES / "赛题1.3配套材料" / "正式实验" / "地图" / f"{name}.json"
+            FORMAL_MAP.parent / f"{name}.json"
             for name in ("M05", "M10", "M20")]
         for map_path in maps:
             with self.subTest(map=map_path.name):

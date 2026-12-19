@@ -114,8 +114,8 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Write-Host "== 3/6 复制代码与官方数据 =="
 $codeDst = Join-Path $stage "code"
 New-Item -ItemType Directory -Path $codeDst | Out-Null
-foreach ($f in @("core.py", "data_io.py", "fast_kernels.py", "planner.py",
-                 "requirements.txt", "run_real.py", "selftest.py")) {
+foreach ($f in @("core.py", "data_io.py", "fast_kernels.py", "planner.py", "acceptance.py",
+                 "charging.py", "requirements.txt", "run_real.py", "selftest.py")) {
     Copy-Item (Join-Path $res "code\$f") $codeDst -Force
 }
 Copy-Item (Join-Path $res "data") (Join-Path $stage "data") -Recurse -Force

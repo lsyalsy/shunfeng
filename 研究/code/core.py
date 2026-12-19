@@ -5,7 +5,7 @@
   * 每台车在每个整数时刻恰好占一个格子；
   * 移动 1 格/秒，从 t 时刻所在格到 t+1 时刻所在格；
   * 取笼/放笼/转向/等待期间持续占格；
-  * 差速车每 90° 转向占格 2 秒；全向车保持朝向平移，转向不耗时；
+  * 每 90° 转向占格差速车 2 秒、全向车 5 秒；全向车可保持朝向平移；
   * 取笼从「到达 U 的时刻」起算，放笼完成 = 到达 D + 10 秒。
 """
 from __future__ import annotations
@@ -105,7 +105,9 @@ class Grid:
                     # 交付环境未安装 numba 时仍可运行，只是 BFS 慢一些。
                     self.use_numba = False
             if self.use_numba:
-                sub = self._numba_bfs(walk, gx, gy, sx, sy, INF)
+                # 局部改道的坐标可能来自 NumPy。统一标量类型，避免在派单中
+                # 为 int32/int64 的不同组合重新编译同一距离场内核。
+                sub = self._numba_bfs(walk, int(gx), int(gy), int(sx), int(sy), INF)
             else:
                 sub = self._bfs_numpy(walk, gx, gy, sx, sy)
         else:
@@ -366,11 +368,12 @@ class Grid:
                     self._path_buf = np.empty((self.nx * self.ny, 2),
                                               dtype=np.int32)
                 n = self._numba_path(
-                    self.free, field, start[0], start[1],
-                    goal[0], goal[1], head, self._path_buf)
+                    self.free, field, int(start[0]), int(start[1]),
+                    int(goal[0]), int(goal[1]), int(head), self._path_buf)
                 if n == 0:
                     return None
-                return [tuple(p) for p in self._path_buf[:n]]
+                # 一次性转换为原生整数，减少逐行构造 ndarray 和后续标量运算。
+                return list(map(tuple, self._path_buf[:n].tolist()))
         sx, sy = start[0] - ox, start[1] - oy
         gx, gy = goal[0] - ox, goal[1] - oy
         if not (0 <= sx < field.shape[0] and 0 <= sy < field.shape[1]

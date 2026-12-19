@@ -73,7 +73,16 @@ class JudgeVerificationTests(unittest.TestCase):
                     max_single_cage=r["single"], last_finish=r["last"],
                     distance=r["dist"], cell_conflicts=0,
                     edge_conflicts=0, errors=[],
-                    verification_state="passed", energy_checked=True)
+                    verification_state="passed", energy_checked=True,
+                    charge_compliance="passed", beyond_horizon=0,
+                    plan_sha256="a"*64, paths_sha256="b"*64,
+                    solve_s=10, step_max_ms=20, attempt_max_ms=15,
+                    task_step_total_max_ms=30, work_seconds=r["dist"],
+                    simulation_windows=[dict(end=i*600, elapsed_s=11,
+                        served={1: 695, 2: 3000}.get(i, 0),
+                        distance=r["dist"] if i == 1 else 0,
+                        work_seconds=r["dist"] if i == 1 else 0)
+                        for i in range(1, 9)])
 
     def test_missing_verification_state_fails_closed(self):
         d = self.good_metrics()
@@ -82,7 +91,7 @@ class JudgeVerificationTests(unittest.TestCase):
         del d["verification_state"]
         passed, failed = run_matrix.judge("M10", "3000", d)
         self.assertFalse(passed)
-        self.assertIn("verification", failed)
+        self.assertIn("verification_state", failed)
         d["verification_state"] = "passed"
         del d["energy_checked"]
         passed, failed = run_matrix.judge("M10", "3000", d)
@@ -331,8 +340,8 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
         (res / "最终冻结").mkdir(parents=True)
         out.mkdir(parents=True)
         docs.mkdir(parents=True)
-        for name in ("core.py", "data_io.py", "fast_kernels.py", "planner.py",
-                     "requirements.txt", "run_real.py", "selftest.py"):
+        for name in ("core.py", "data_io.py", "fast_kernels.py", "planner.py", "acceptance.py",
+                     "charging.py", "requirements.txt", "run_real.py", "selftest.py"):
             (code / name).write_text("# sandbox\n", encoding="utf-8")
         for name in ("readme.md", "使用说明.md", "赛题要求全景.md"):
             (docs / name).write_text("sandbox\n", encoding="utf-8")
@@ -397,6 +406,8 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
             'if "%3"=="status" rem clean\r\n'
             "exit /b 0\r\n", encoding="ascii")
         env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"])
+        # 从 PowerShell 7 经 Python 启动 Windows PowerShell 时避免加载不兼容的 7.x 模块。
+        env.pop("PSMODULEPATH", None)
         return str(test_ps1), env
 
     def run_package_script(self, ps1, env):
@@ -442,6 +453,8 @@ class ReleaseRequiredArtifactTests(unittest.TestCase):
             with zipfile.ZipFile(old_zip) as zf:
                 self.assertIsNone(zf.testzip())
                 names = zf.namelist()
+                self.assertTrue(any(n.endswith("/acceptance.py") for n in names))
+                self.assertTrue(any(n.endswith("/charging.py") for n in names))
                 self.assertEqual(len([n for n in names if "/plan_" in n]), 5)
                 self.assertEqual(len([n for n in names if "/paths_" in n]), 5)
                 version = zf.read("VERSION").decode("utf-8-sig")

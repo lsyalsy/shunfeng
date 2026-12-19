@@ -1,0 +1,1964 @@
+[
+  {
+    "tag": "M10_3000_100agv_research-strict1",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 5.352655399998184,
+        "distance": 41920,
+        "work_seconds": 51662,
+        "served": 316
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.02074959999299608,
+        "distance": 47319,
+        "work_seconds": 58194,
+        "served": 377
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.020989599986933172,
+        "distance": 48089,
+        "work_seconds": 59327,
+        "served": 396
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.02046250001876615,
+        "distance": 48316,
+        "work_seconds": 59323,
+        "served": 377
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.020668999990448356,
+        "distance": 48457,
+        "work_seconds": 59487,
+        "served": 381
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.021183200005907565,
+        "distance": 48448,
+        "work_seconds": 59404,
+        "served": 376
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.020571200002450496,
+        "distance": 48061,
+        "work_seconds": 59290,
+        "served": 391
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.01948630000697449,
+        "distance": 37228,
+        "work_seconds": 45147,
+        "served": 286
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 795 单，例如 ['T00241', 'T00291', 'T00301']"
+    ],
+    "attempt_p95_ms": 1.130899996496737,
+    "attempt_p99_ms": 1.6232000198215246,
+    "task_round_step_max_ms": 8.676600002218038,
+    "min_soc_pct": 66.674,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 634,
+      "空驶段规划失败": 844,
+      "回程段规划失败": 136,
+      "放笼点被占": 18
+    }
+  },
+  {
+    "tag": "M10_3000_200agv_research-strict2",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 8.192508600011934,
+        "distance": 48267,
+        "work_seconds": 59641,
+        "served": 354
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.04123029997572303,
+        "distance": 55582,
+        "work_seconds": 69593,
+        "served": 448
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.04123850000905804,
+        "distance": 62075,
+        "work_seconds": 77407,
+        "served": 526
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.04039629999897443,
+        "distance": 62731,
+        "work_seconds": 77834,
+        "served": 507
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.04078670000308193,
+        "distance": 63311,
+        "work_seconds": 78647,
+        "served": 512
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.041051700012758374,
+        "distance": 63747,
+        "work_seconds": 79067,
+        "served": 508
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.04034449998289347,
+        "distance": 62165,
+        "work_seconds": 76769,
+        "served": 504
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.031287899997550994,
+        "distance": 42449,
+        "work_seconds": 52285,
+        "served": 336
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.091700018150732,
+    "attempt_p99_ms": 1.8893000087700784,
+    "task_round_step_max_ms": 15.35229998989962,
+    "min_soc_pct": 71.361,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 3845,
+      "空驶段规划失败": 3157,
+      "回程段规划失败": 323
+    }
+  },
+  {
+    "tag": "M10_3000_300agv_research-strict3",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 13.92877870000666,
+        "distance": 56568,
+        "work_seconds": 69193,
+        "served": 358
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.05897109999204986,
+        "distance": 59385,
+        "work_seconds": 74636,
+        "served": 446
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.058058900001924485,
+        "distance": 65332,
+        "work_seconds": 81775,
+        "served": 522
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.05795849999412894,
+        "distance": 63246,
+        "work_seconds": 79389,
+        "served": 509
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.05819720000727102,
+        "distance": 62887,
+        "work_seconds": 79307,
+        "served": 511
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.05680049999500625,
+        "distance": 65289,
+        "work_seconds": 81655,
+        "served": 505
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.054034900007536635,
+        "distance": 61790,
+        "work_seconds": 77174,
+        "served": 507
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.04089830000884831,
+        "distance": 42112,
+        "work_seconds": 53000,
+        "served": 337
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 0.8869999728631228,
+    "attempt_p99_ms": 1.7207999771926552,
+    "task_round_step_max_ms": 22.55430002696812,
+    "min_soc_pct": 68.986,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 18331,
+      "载货段规划失败": 5627,
+      "回程段规划失败": 1155,
+      "放笼点被占": 1
+    }
+  },
+  {
+    "tag": "M10_3000_400agv_research-strict4",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 20.30563750001602,
+        "distance": 78176,
+        "work_seconds": 90665,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.0994551999901887,
+        "distance": 94987,
+        "work_seconds": 109777,
+        "served": 440
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.10352129998500459,
+        "distance": 102929,
+        "work_seconds": 119073,
+        "served": 517
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.09606230002827942,
+        "distance": 100353,
+        "work_seconds": 116142,
+        "served": 518
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.09828179999021813,
+        "distance": 98577,
+        "work_seconds": 114638,
+        "served": 502
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.09789659999660216,
+        "distance": 103286,
+        "work_seconds": 119528,
+        "served": 516
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.08361619999050163,
+        "distance": 94575,
+        "work_seconds": 109677,
+        "served": 511
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.054760800005169585,
+        "distance": 65516,
+        "work_seconds": 75673,
+        "served": 334
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.5389999898616225,
+    "attempt_p99_ms": 2.550999983213842,
+    "task_round_step_max_ms": 28.998699999647215,
+    "min_soc_pct": 74.222,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 16805,
+      "回程段规划失败": 2167,
+      "载货段规划失败": 894
+    }
+  },
+  {
+    "tag": "M10_3000_500agv_research-strict5",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 46.97397479999927,
+        "distance": 63966,
+        "work_seconds": 81448,
+        "served": 356
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.15014149999478832,
+        "distance": 70925,
+        "work_seconds": 91695,
+        "served": 441
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.15276810000068508,
+        "distance": 78204,
+        "work_seconds": 100360,
+        "served": 523
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.15998619998572394,
+        "distance": 76516,
+        "work_seconds": 98507,
+        "served": 508
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.15253700001630932,
+        "distance": 76678,
+        "work_seconds": 98917,
+        "served": 510
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.16047429997706786,
+        "distance": 77365,
+        "work_seconds": 99391,
+        "served": 502
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.15056330000516027,
+        "distance": 74910,
+        "work_seconds": 95792,
+        "served": 516
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.11227949999738485,
+        "distance": 53872,
+        "work_seconds": 68618,
+        "served": 339
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.5931999951135367,
+    "attempt_p99_ms": 3.097000007983297,
+    "task_round_step_max_ms": 60.712400008924305,
+    "min_soc_pct": 70.056,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 36927,
+      "载货段规划失败": 10018,
+      "回程段规划失败": 3173,
+      "超出仿真时长": 2
+    }
+  },
+  {
+    "tag": "M10_4500_100agv_research-strict6",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 7.12617569998838,
+        "distance": 43104,
+        "work_seconds": 52781,
+        "served": 310
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.04006600001594052,
+        "distance": 48193,
+        "work_seconds": 59058,
+        "served": 383
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.04037059997790493,
+        "distance": 48473,
+        "work_seconds": 59505,
+        "served": 373
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.04090870000072755,
+        "distance": 48737,
+        "work_seconds": 59575,
+        "served": 370
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.04062610000255518,
+        "distance": 48804,
+        "work_seconds": 59424,
+        "served": 360
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.0403779000043869,
+        "distance": 48991,
+        "work_seconds": 59421,
+        "served": 356
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.03500780000467785,
+        "distance": 48305,
+        "work_seconds": 59186,
+        "served": 371
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.035720699990633875,
+        "distance": 38341,
+        "work_seconds": 45096,
+        "served": 239
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 2433 单，例如 ['T00203', 'T00244', 'T00261']"
+    ],
+    "attempt_p95_ms": 1.6471999988425523,
+    "attempt_p99_ms": 2.824800001690164,
+    "task_round_step_max_ms": 9.713599982205778,
+    "min_soc_pct": 66.701,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 799,
+      "空驶段规划失败": 2797,
+      "回程段规划失败": 18,
+      "放笼点被占": 20
+    }
+  },
+  {
+    "tag": "M10_4500_200agv_research-strict7",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 24.783398200001102,
+        "distance": 48743,
+        "work_seconds": 60090,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.08272239999496378,
+        "distance": 80774,
+        "work_seconds": 101717,
+        "served": 674
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.09671159999561496,
+        "distance": 90384,
+        "work_seconds": 112776,
+        "served": 732
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.09662230001413263,
+        "distance": 93445,
+        "work_seconds": 116314,
+        "served": 758
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.0802040999988094,
+        "distance": 94426,
+        "work_seconds": 117510,
+        "served": 759
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.08577750000404194,
+        "distance": 93787,
+        "work_seconds": 117039,
+        "served": 785
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.07786019999184646,
+        "distance": 86929,
+        "work_seconds": 107390,
+        "served": 711
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.05920330001390539,
+        "distance": 47017,
+        "work_seconds": 56901,
+        "served": 338
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 81 单，例如 ['T01061', 'T01661', 'T01831']"
+    ],
+    "attempt_p95_ms": 13.251700002001598,
+    "attempt_p99_ms": 35.25729998364113,
+    "task_round_step_max_ms": 146.4772999752313,
+    "min_soc_pct": 67.938,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "超时": 20,
+      "回程段规划失败": 11,
+      "载货段规划失败": 33,
+      "空驶段规划失败": 7,
+      "放笼点被占": 9
+    }
+  },
+  {
+    "tag": "M10_4500_300agv_research-strict8",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 19.00320289999945,
+        "distance": 56510,
+        "work_seconds": 69116,
+        "served": 354
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.06674229999771342,
+        "distance": 92324,
+        "work_seconds": 114671,
+        "served": 698
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.06920110000646673,
+        "distance": 100758,
+        "work_seconds": 124384,
+        "served": 789
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.07079179998254403,
+        "distance": 104609,
+        "work_seconds": 128693,
+        "served": 804
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.06779040000401437,
+        "distance": 102949,
+        "work_seconds": 127242,
+        "served": 804
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.06739510002080351,
+        "distance": 106296,
+        "work_seconds": 130779,
+        "served": 807
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.057998099975520745,
+        "distance": 79708,
+        "work_seconds": 97172,
+        "served": 600
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.04186320002190769,
+        "distance": 49773,
+        "work_seconds": 60308,
+        "served": 339
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 0.8545000164303929,
+    "attempt_p99_ms": 1.5323999978136271,
+    "task_round_step_max_ms": 18.70369998505339,
+    "min_soc_pct": 70.479,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 9415,
+      "空驶段规划失败": 23658,
+      "回程段规划失败": 2263,
+      "超出仿真时长": 3
+    }
+  },
+  {
+    "tag": "M10_4500_400agv_research-strict9",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 37.67798920001951,
+        "distance": 61336,
+        "work_seconds": 75873,
+        "served": 355
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.0854152999818325,
+        "distance": 92399,
+        "work_seconds": 117408,
+        "served": 697
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.09246169999823906,
+        "distance": 100599,
+        "work_seconds": 126859,
+        "served": 780
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.09196510000037961,
+        "distance": 105244,
+        "work_seconds": 132167,
+        "served": 815
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.09208580001723021,
+        "distance": 102586,
+        "work_seconds": 129650,
+        "served": 795
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.08821940000052564,
+        "distance": 105282,
+        "work_seconds": 132220,
+        "served": 816
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.07094979999237694,
+        "distance": 80276,
+        "work_seconds": 99903,
+        "served": 599
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.04872239998076111,
+        "distance": 50838,
+        "work_seconds": 62762,
+        "served": 338
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.4684000052511692,
+    "attempt_p99_ms": 2.583499997854233,
+    "task_round_step_max_ms": 43.99620002368465,
+    "min_soc_pct": 69.083,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 29533,
+      "载货段规划失败": 10018,
+      "回程段规划失败": 2899
+    }
+  },
+  {
+    "tag": "M10_4500_500agv_research-strict10",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 32.2058881999983,
+        "distance": 67287,
+        "work_seconds": 84371,
+        "served": 353
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.10939080000389367,
+        "distance": 103667,
+        "work_seconds": 131878,
+        "served": 696
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.1061047000112012,
+        "distance": 110384,
+        "work_seconds": 140145,
+        "served": 782
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.1091854999831412,
+        "distance": 114478,
+        "work_seconds": 144671,
+        "served": 812
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.1072942000173498,
+        "distance": 113508,
+        "work_seconds": 144003,
+        "served": 794
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.1043053999892436,
+        "distance": 113122,
+        "work_seconds": 143438,
+        "served": 821
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.08784180000657216,
+        "distance": 90389,
+        "work_seconds": 113013,
+        "served": 597
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.0594404999865219,
+        "distance": 62466,
+        "work_seconds": 76718,
+        "served": 340
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 0.8159999852068722,
+    "attempt_p99_ms": 1.6179000085685402,
+    "task_round_step_max_ms": 30.614099989179522,
+    "min_soc_pct": 69.042,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 44687,
+      "回程段规划失败": 4579,
+      "载货段规划失败": 12633
+    }
+  },
+  {
+    "tag": "M10_6000_100agv_research-strict11",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 5.251604499993846,
+        "distance": 42353,
+        "work_seconds": 52259,
+        "served": 316
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.021147699997527525,
+        "distance": 48553,
+        "work_seconds": 59354,
+        "served": 373
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.02072329999646172,
+        "distance": 48443,
+        "work_seconds": 59728,
+        "served": 396
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.021229100006166846,
+        "distance": 48386,
+        "work_seconds": 59558,
+        "served": 387
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.021135399991180748,
+        "distance": 48352,
+        "work_seconds": 59709,
+        "served": 393
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.021357799996621907,
+        "distance": 48595,
+        "work_seconds": 59600,
+        "served": 384
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.02124040000489913,
+        "distance": 48293,
+        "work_seconds": 59560,
+        "served": 387
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.019603699998697266,
+        "distance": 38414,
+        "work_seconds": 46547,
+        "served": 283
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 3776 单，例如 ['T00261', 'T00271', 'T00272']"
+    ],
+    "attempt_p95_ms": 1.0108000133186579,
+    "attempt_p99_ms": 1.553800015244633,
+    "task_round_step_max_ms": 7.3262999940197915,
+    "min_soc_pct": 66.681,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 746,
+      "空驶段规划失败": 2107,
+      "回程段规划失败": 27,
+      "放笼点被占": 41,
+      "超出仿真时长": 32
+    }
+  },
+  {
+    "tag": "M10_6000_200agv_research-strict12",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 24.011140800022986,
+        "distance": 47960,
+        "work_seconds": 59712,
+        "served": 361
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.0478739999816753,
+        "distance": 84282,
+        "work_seconds": 106295,
+        "served": 693
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.04997630001162179,
+        "distance": 93509,
+        "work_seconds": 117729,
+        "served": 848
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.049099500000011176,
+        "distance": 93733,
+        "work_seconds": 117680,
+        "served": 794
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.05001869998523034,
+        "distance": 93625,
+        "work_seconds": 117836,
+        "served": 817
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.04914750001626089,
+        "distance": 93800,
+        "work_seconds": 117768,
+        "served": 790
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.04985479998867959,
+        "distance": 93881,
+        "work_seconds": 117600,
+        "served": 790
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.033646399999270216,
+        "distance": 48300,
+        "work_seconds": 59744,
+        "served": 408
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 1194 单，例如 ['T00731', 'T00831', 'T00841']"
+    ],
+    "attempt_p95_ms": 13.690899999346584,
+    "attempt_p99_ms": 28.976300003705546,
+    "task_round_step_max_ms": 87.8849999862723,
+    "min_soc_pct": 68.271,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "回程段规划失败": 20,
+      "空驶段规划失败": 55,
+      "超时": 575,
+      "载货段规划失败": 346,
+      "放笼点被占": 109
+    }
+  },
+  {
+    "tag": "M10_6000_300agv_research-strict13",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 29.49454680000781,
+        "distance": 58150,
+        "work_seconds": 72310,
+        "served": 358
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.13876349999918602,
+        "distance": 109124,
+        "work_seconds": 137942,
+        "served": 860
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.1320756000059191,
+        "distance": 124095,
+        "work_seconds": 156451,
+        "served": 1053
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.14863250000053085,
+        "distance": 124152,
+        "work_seconds": 156479,
+        "served": 1037
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.15300520000164397,
+        "distance": 121882,
+        "work_seconds": 153985,
+        "served": 1030
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.15956199998618104,
+        "distance": 123353,
+        "work_seconds": 155840,
+        "served": 1045
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.14864140001009218,
+        "distance": 114055,
+        "work_seconds": 143260,
+        "served": 979
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.07291059999261051,
+        "distance": 44920,
+        "work_seconds": 56744,
+        "served": 333
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 12.717900011921301,
+    "attempt_p99_ms": 26.14739999989979,
+    "task_round_step_max_ms": 121.78099999437109,
+    "min_soc_pct": 68.417,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 16,
+      "回程段规划失败": 18,
+      "空驶段规划失败": 1
+    }
+  },
+  {
+    "tag": "M10_6000_400agv_research-strict14",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 46.226687499991385,
+        "distance": 60879,
+        "work_seconds": 76296,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.1921894999977667,
+        "distance": 118550,
+        "work_seconds": 148717,
+        "served": 858
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.180613300006371,
+        "distance": 140101,
+        "work_seconds": 173706,
+        "served": 1050
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.1893190999981016,
+        "distance": 137815,
+        "work_seconds": 171372,
+        "served": 1045
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.18334310001228005,
+        "distance": 136133,
+        "work_seconds": 169732,
+        "served": 1026
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.17543939998722635,
+        "distance": 137756,
+        "work_seconds": 171269,
+        "served": 1041
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.1764467000029981,
+        "distance": 124539,
+        "work_seconds": 154899,
+        "served": 983
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.08275080000748858,
+        "distance": 45821,
+        "work_seconds": 58387,
+        "served": 335
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.6719000122975558,
+    "attempt_p99_ms": 3.000400000018999,
+    "task_round_step_max_ms": 64.64880000567064,
+    "min_soc_pct": 69.451,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 11256,
+      "空驶段规划失败": 29215,
+      "回程段规划失败": 2980
+    }
+  },
+  {
+    "tag": "M10_6000_500agv_research-strict15",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 37.32856829999946,
+        "distance": 66573,
+        "work_seconds": 83837,
+        "served": 356
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.10730500001227483,
+        "distance": 122744,
+        "work_seconds": 155577,
+        "served": 855
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.11018839999451302,
+        "distance": 144131,
+        "work_seconds": 180143,
+        "served": 1052
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.11017669999273494,
+        "distance": 142462,
+        "work_seconds": 178774,
+        "served": 1048
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.10878440001397394,
+        "distance": 143605,
+        "work_seconds": 179843,
+        "served": 1021
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.11484679998829961,
+        "distance": 147093,
+        "work_seconds": 183090,
+        "served": 1046
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.1045901000034064,
+        "distance": 131786,
+        "work_seconds": 164587,
+        "served": 980
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.05911140001262538,
+        "distance": 51746,
+        "work_seconds": 66419,
+        "served": 337
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 0.884100008988753,
+    "attempt_p99_ms": 1.6328000056091696,
+    "task_round_step_max_ms": 71.1310000042431,
+    "min_soc_pct": 69.347,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 42696,
+      "载货段规划失败": 14692,
+      "回程段规划失败": 4336
+    }
+  },
+  {
+    "tag": "M05_4500_100agv_research-strict16",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 4.994416600005934,
+        "distance": 43679,
+        "work_seconds": 53159,
+        "served": 309
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.02185670001199469,
+        "distance": 48620,
+        "work_seconds": 59187,
+        "served": 378
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.022346299985656515,
+        "distance": 48272,
+        "work_seconds": 59394,
+        "served": 380
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.022417800006223843,
+        "distance": 48647,
+        "work_seconds": 59443,
+        "served": 369
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.021944600011920556,
+        "distance": 48891,
+        "work_seconds": 59482,
+        "served": 365
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.022329599974909797,
+        "distance": 48571,
+        "work_seconds": 59333,
+        "served": 370
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.022274100017966703,
+        "distance": 48112,
+        "work_seconds": 58943,
+        "served": 378
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.019987200008472428,
+        "distance": 39202,
+        "work_seconds": 45869,
+        "served": 239
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 2407 单，例如 ['T00210', 'T00244', 'T00266']"
+    ],
+    "attempt_p95_ms": 1.0888999968301505,
+    "attempt_p99_ms": 1.8779999809339643,
+    "task_round_step_max_ms": 6.04350000503473,
+    "min_soc_pct": 66.812,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 471,
+      "空驶段规划失败": 1825,
+      "回程段规划失败": 259,
+      "放笼点被占": 20
+    }
+  },
+  {
+    "tag": "M05_4500_200agv_research-strict17",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 14.448668900004122,
+        "distance": 46076,
+        "work_seconds": 57092,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.04557069999282248,
+        "distance": 77269,
+        "work_seconds": 98298,
+        "served": 670
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.047691899992059916,
+        "distance": 88539,
+        "work_seconds": 110895,
+        "served": 747
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.048779600008856505,
+        "distance": 91980,
+        "work_seconds": 115007,
+        "served": 783
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.04863110001315363,
+        "distance": 92250,
+        "work_seconds": 115220,
+        "served": 766
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.049148599995533004,
+        "distance": 93210,
+        "work_seconds": 116607,
+        "served": 818
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.04764129998511635,
+        "distance": 83775,
+        "work_seconds": 103918,
+        "served": 707
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.034356300020590425,
+        "distance": 47041,
+        "work_seconds": 56675,
+        "served": 339
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 8 单，例如 ['T03201', 'T03279', 'T03311']"
+    ],
+    "attempt_p95_ms": 6.707099993946031,
+    "attempt_p99_ms": 16.31539998925291,
+    "task_round_step_max_ms": 69.32850001612678,
+    "min_soc_pct": 68.743,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "回程段规划失败": 17,
+      "空驶段规划失败": 12,
+      "放笼点被占": 2,
+      "载货段规划失败": 12,
+      "超时": 2
+    }
+  },
+  {
+    "tag": "M05_4500_300agv_research-strict18",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 13.504908999981126,
+        "distance": 55964,
+        "work_seconds": 68216,
+        "served": 356
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.06925660002161749,
+        "distance": 85917,
+        "work_seconds": 108179,
+        "served": 702
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.06748959998367354,
+        "distance": 91094,
+        "work_seconds": 114546,
+        "served": 785
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.06769510000594892,
+        "distance": 93584,
+        "work_seconds": 117542,
+        "served": 807
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.06534659999306314,
+        "distance": 92405,
+        "work_seconds": 116591,
+        "served": 797
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.06485580001026392,
+        "distance": 93863,
+        "work_seconds": 118237,
+        "served": 810
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.05515830000513233,
+        "distance": 73922,
+        "work_seconds": 91077,
+        "served": 600
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.04061820000060834,
+        "distance": 45821,
+        "work_seconds": 55966,
+        "served": 338
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 0.960700010182336,
+    "attempt_p99_ms": 1.6894000000320375,
+    "task_round_step_max_ms": 15.494999999646097,
+    "min_soc_pct": 69.993,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 4717,
+      "空驶段规划失败": 7917,
+      "回程段规划失败": 1683
+    }
+  },
+  {
+    "tag": "M05_4500_400agv_research-strict19",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 19.863888300023973,
+        "distance": 61092,
+        "work_seconds": 74810,
+        "served": 355
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.0871043999795802,
+        "distance": 87974,
+        "work_seconds": 111982,
+        "served": 699
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.09070210001664236,
+        "distance": 93112,
+        "work_seconds": 118906,
+        "served": 783
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.08978769998066127,
+        "distance": 95516,
+        "work_seconds": 121558,
+        "served": 813
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.08311520001734607,
+        "distance": 94739,
+        "work_seconds": 120905,
+        "served": 794
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.08021200000075623,
+        "distance": 96864,
+        "work_seconds": 123333,
+        "served": 815
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.06468290000339039,
+        "distance": 75312,
+        "work_seconds": 93979,
+        "served": 599
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.04602449998492375,
+        "distance": 48049,
+        "work_seconds": 59187,
+        "served": 337
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 0.8927999879233539,
+    "attempt_p99_ms": 1.7346999957226217,
+    "task_round_step_max_ms": 20.60620000702329,
+    "min_soc_pct": 70.306,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 6126,
+      "空驶段规划失败": 20579,
+      "回程段规划失败": 2269,
+      "超出仿真时长": 2
+    }
+  },
+  {
+    "tag": "M05_4500_500agv_research-strict20",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 22.239752000023145,
+        "distance": 66154,
+        "work_seconds": 82742,
+        "served": 355
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.09655239997664467,
+        "distance": 98509,
+        "work_seconds": 126286,
+        "served": 694
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.09346610002103262,
+        "distance": 104419,
+        "work_seconds": 134088,
+        "served": 786
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.09555420000106096,
+        "distance": 107492,
+        "work_seconds": 137379,
+        "served": 811
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.09427899998263456,
+        "distance": 107176,
+        "work_seconds": 137237,
+        "served": 793
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.0956927000079304,
+        "distance": 108311,
+        "work_seconds": 138521,
+        "served": 820
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.07761239999672398,
+        "distance": 85092,
+        "work_seconds": 107156,
+        "served": 596
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.05445809999946505,
+        "distance": 58343,
+        "work_seconds": 72441,
+        "served": 340
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 0.9977000008802861,
+    "attempt_p99_ms": 1.8443999870214611,
+    "task_round_step_max_ms": 26.95610001683235,
+    "min_soc_pct": 68.778,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 19875,
+      "回程段规划失败": 1532,
+      "载货段规划失败": 6683
+    }
+  },
+  {
+    "tag": "M20_4500_100agv_research-strict21",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 5.5328843999886885,
+        "distance": 43387,
+        "work_seconds": 52991,
+        "served": 308
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.021831899997778237,
+        "distance": 48455,
+        "work_seconds": 59138,
+        "served": 371
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.02207870001439005,
+        "distance": 48528,
+        "work_seconds": 59484,
+        "served": 373
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.022888099978445098,
+        "distance": 48461,
+        "work_seconds": 58973,
+        "served": 350
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.02124640002148226,
+        "distance": 49058,
+        "work_seconds": 59468,
+        "served": 345
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.022140099987154827,
+        "distance": 49072,
+        "work_seconds": 59293,
+        "served": 345
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.021823199989739805,
+        "distance": 48264,
+        "work_seconds": 58734,
+        "served": 356
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.01889510001637973,
+        "distance": 37576,
+        "work_seconds": 44240,
+        "served": 233
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 2514 单，例如 ['T00244', 'T00261', 'T00266']"
+    ],
+    "attempt_p95_ms": 0.9720999805722386,
+    "attempt_p99_ms": 1.5860999992582947,
+    "task_round_step_max_ms": 8.251799998106435,
+    "min_soc_pct": 66.688,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 1036,
+      "空驶段规划失败": 4430,
+      "回程段规划失败": 339,
+      "放笼点被占": 13
+    }
+  },
+  {
+    "tag": "M20_4500_200agv_research-strict22",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 16.230104400019627,
+        "distance": 50082,
+        "work_seconds": 61642,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.044841700000688434,
+        "distance": 80887,
+        "work_seconds": 101990,
+        "served": 663
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.047207700001308694,
+        "distance": 91649,
+        "work_seconds": 114006,
+        "served": 731
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.047498200001427904,
+        "distance": 94229,
+        "work_seconds": 117009,
+        "served": 756
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.04810889999498613,
+        "distance": 94426,
+        "work_seconds": 117257,
+        "served": 738
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.04858619999140501,
+        "distance": 93392,
+        "work_seconds": 116931,
+        "served": 780
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.04801299999235198,
+        "distance": 87887,
+        "work_seconds": 108717,
+        "served": 716
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.03509070002473891,
+        "distance": 48254,
+        "work_seconds": 58310,
+        "served": 340
+      }
+    ],
+    "verification_state": "failed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [
+      "任务缺失 114 单，例如 ['T01291', 'T01526', 'T01542']"
+    ],
+    "attempt_p95_ms": 8.428200002526864,
+    "attempt_p99_ms": 21.013999998103827,
+    "task_round_step_max_ms": 75.18710001022555,
+    "min_soc_pct": 67.479,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 33,
+      "回程段规划失败": 20,
+      "载货段规划失败": 68,
+      "超时": 31,
+      "放笼点被占": 8
+    }
+  },
+  {
+    "tag": "M20_4500_300agv_research-strict23",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 27.580647900002077,
+        "distance": 53993,
+        "work_seconds": 67550,
+        "served": 352
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.06708840001374483,
+        "distance": 97343,
+        "work_seconds": 120919,
+        "served": 697
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.0709361000044737,
+        "distance": 109646,
+        "work_seconds": 134247,
+        "served": 776
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.06997949999640696,
+        "distance": 114741,
+        "work_seconds": 139996,
+        "served": 815
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.06911509999190457,
+        "distance": 113504,
+        "work_seconds": 138829,
+        "served": 796
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.06992300000274554,
+        "distance": 112527,
+        "work_seconds": 138395,
+        "served": 820
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.057812999992165715,
+        "distance": 81247,
+        "work_seconds": 99628,
+        "served": 600
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.04080799999064766,
+        "distance": 50740,
+        "work_seconds": 62183,
+        "served": 339
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.0064000089187175,
+    "attempt_p99_ms": 1.4701999898534268,
+    "task_round_step_max_ms": 37.44129999540746,
+    "min_soc_pct": 69.861,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 32982,
+      "回程段规划失败": 7503,
+      "载货段规划失败": 8830,
+      "超出仿真时长": 1
+    }
+  },
+  {
+    "tag": "M20_4500_400agv_research-strict24",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 22.902900400018552,
+        "distance": 60499,
+        "work_seconds": 76007,
+        "served": 353
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.0853443999949377,
+        "distance": 102181,
+        "work_seconds": 128399,
+        "served": 691
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.0859465999819804,
+        "distance": 111733,
+        "work_seconds": 139136,
+        "served": 786
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.08720470001571812,
+        "distance": 117352,
+        "work_seconds": 145161,
+        "served": 812
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.08514069998636842,
+        "distance": 112828,
+        "work_seconds": 140660,
+        "served": 795
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.0856703000026755,
+        "distance": 114393,
+        "work_seconds": 142720,
+        "served": 820
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.06963850001920946,
+        "distance": 87450,
+        "work_seconds": 108447,
+        "served": 600
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.05038799997419119,
+        "distance": 55766,
+        "work_seconds": 69498,
+        "served": 338
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.0130999726243317,
+    "attempt_p99_ms": 1.9215999927837402,
+    "task_round_step_max_ms": 85.10259998729452,
+    "min_soc_pct": 68.34,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "载货段规划失败": 9459,
+      "空驶段规划失败": 20137,
+      "回程段规划失败": 2791
+    }
+  },
+  {
+    "tag": "M20_4500_500agv_research-strict25",
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 25.279380099993432,
+        "distance": 49532,
+        "work_seconds": 62261,
+        "served": 355
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.11134750000201166,
+        "distance": 92982,
+        "work_seconds": 117035,
+        "served": 678
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.11819060001289472,
+        "distance": 110018,
+        "work_seconds": 136178,
+        "served": 783
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.11769839999033138,
+        "distance": 115110,
+        "work_seconds": 140704,
+        "served": 798
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.1153389000101015,
+        "distance": 114817,
+        "work_seconds": 140795,
+        "served": 795
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.1076036999875214,
+        "distance": 115535,
+        "work_seconds": 141780,
+        "served": 816
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.08117700001457706,
+        "distance": 84700,
+        "work_seconds": 103163,
+        "served": 632
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.050649499986320734,
+        "distance": 41302,
+        "work_seconds": 50822,
+        "served": 338
+      }
+    ],
+    "verification_state": "passed",
+    "energy_checked": true,
+    "charge_compliance": "passed",
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "attempt_p95_ms": 1.0332000092603266,
+    "attempt_p99_ms": 1.9988999993074685,
+    "task_round_step_max_ms": 186.71969999559224,
+    "min_soc_pct": 72.931,
+    "charge_seconds": 0,
+    "fail_reasons": {
+      "空驶段规划失败": 26152,
+      "载货段规划失败": 7336,
+      "回程段规划失败": 1677
+    }
+  }
+]

@@ -139,6 +139,84 @@ class VerifierFaultTests(unittest.TestCase):
         self.assertEqual(rep["served"], 1)
         self.assertEqual(rep["late"], 0)
 
+    def test_out_of_bounds_before_flattening(self):
+        for xy in [(0, 3), (2, -3), (3, 0)]:
+            with self.subTest(xy=xy):
+                trace = self.trace.copy()
+                trace[18] = (*xy, "move", 0)  # 前两组编码后与 (1, 0) 相同
+                self.write_paths(trace)
+                self.assert_has_error("坐标越界")
+
+    def test_unknown_heading_and_false_start(self):
+        for action, heading, needle in [("wait", 4, "朝向"), ("start", 0, "start")]:
+            with self.subTest(action=action):
+                self.trace[30] = (2, 0, action, heading)
+                self.write_paths(self.trace)
+                self.assert_has_error(needle)
+
+    def test_no_instant_rotation_during_wait_or_service(self):
+        for when in [3, 25, 30]:
+            with self.subTest(when=when):
+                self.write_paths([(x, y, a, int(t >= when))
+                                  for t, (x, y, a, _) in enumerate(self.trace)])
+                self.assert_has_error("转向")
+
+    def test_turn_requires_contiguous_paid_seconds(self):
+        for kind, head, secs in [("全向", 1, 5), ("差速", 1, 2), ("差速", 2, 4)]:
+            for bad in (False, True):
+                with self.subTest(kind=kind, head=head, bad=bad):
+                    self.write_csv(self.fleet_p, FLEET_HEADER, [
+                        ["V001", "全向", 0, 1, "N", 100],
+                        ["V002", kind, 1, 1, "N", 100]])
+                    rows = [["V001", "全向", t, t, *row]
+                            for t, row in enumerate(self.trace)]
+                    rows.extend([["V002", kind, 0, 0, 1, 1, "start", 0],
+                                 ["V002", kind, 1, 1, 1, 1, "wait" if bad else "turn", 0],
+                                 ["V002", kind, 2, secs, 1, 1, "turn", 0],
+                                 ["V002", kind, secs+1, secs+1, 2 if head == 1 else 1,
+                                  1 if head == 1 else 2, "move", head]])
+                    self.write_csv(self.path_p, PATH_HEADER, rows)
+                    errors = self.run_verify(fleet_n=2)["errors"]
+                    if bad:
+                        self.assertTrue(any("转向" in e for e in errors), errors)
+                    else:
+                        self.assertEqual(errors, [])
+
+    def test_turn_completion_can_be_recorded_on_last_turn_second(self):
+        self.write_paths(self.trace[:30] + [(2, 0, "turn", 0)] * 4
+                         + [(2, 0, "turn", 1), (2, 0, "wait", 1)])
+        self.assertEqual(self.run_verify()["errors"], [])
+
+    def test_clipped_return_avoids_dangling_turn_and_preserves_occupancy(self):
+        from planner import clip_return
+        occ = [(t, (2, 0), "turn", 0) for t in range(36, 41)]
+        occ.append((41, (1, 0), "move", 3))
+        for horizon in (36, 40, 41):
+            clipped = clip_return(occ, horizon)
+            self.assertEqual([e[:2] for e in clipped], [e[:2] for e in occ if e[0] <= horizon])
+            self.assertEqual(clipped, occ if horizon == 41 else
+                             [(t, (2, 0), "wait", 0) for t in range(36, horizon+1)])
+        self.write_paths(self.trace[:36] + [(2, 0, "turn", 0)] * 5)
+        self.assert_has_error("转向")
+        self.write_paths(self.trace[:36] + [(*cell, a, h) for _, cell, a, h
+                                          in clip_return(occ, 40)])
+        self.assertEqual(self.run_verify()["errors"], [])
+
+    def test_unplanned_handling_is_rejected_even_on_idle_vehicle(self):
+        for action in ("pick", "drop"):
+            with self.subTest(action=action):
+                self.trace[35] = (2, 0, action, 0)
+                self.write_paths(self.trace)
+                self.assert_has_error("未匹配计划")
+        self.write_paths(self.make_trace())
+        self.write_csv(self.fleet_p, FLEET_HEADER, [
+            ["V001", "全向", 0, 1, "N", 100], ["V002", "全向", 2, 2, "N", 100]])
+        with open(self.path_p, "a", encoding="utf-8", newline="") as f:
+            csv.writer(f).writerows([["V002", "全向", 0, 0, 2, 2, "start", 0],
+                                     ["V002", "全向", 1, 16, 2, 2, "pick", 0]])
+        errors = self.run_verify(fleet_n=2)["errors"]
+        self.assertTrue(any("V002" in e and "未匹配计划" in e for e in errors), errors)
+
     def test_missing_task(self):
         self.write_plan([])
         self.assert_has_error("任务缺失")

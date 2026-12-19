@@ -1,0 +1,160 @@
+"""从新跑的 25 档结果构建可复核的本地研究包，不覆盖历史正式包。"""
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+import sys
+import zipfile
+
+from acceptance import (CASES, EXPECTED_TASKS, HERE, OFFICIAL_NS, RES,
+                        evaluate_metrics, sha256_file)
+from benchmark_strict import summarize
+from data_io import dataset_identity, resolve_paths
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def validate_profiles(profiles):
+    expected = {(case, n) for case in CASES for n in OFFICIAL_NS}
+    keys = {(p["case"], p["n"]) for p in profiles}
+    check(keys == expected and len(profiles) == len(expected), "档位不全或重复")
+
+
+def check_run(m, profile):
+    case, n = profile["case"], profile["n"]
+    label = f"{case} / {n}"
+    check((m["map"] + "_" + m["case"], m["agv"]) == (case, n), label)
+    check(m["fleet_kind"] == "original" and m["tasks"] == EXPECTED_TASKS[case]
+          and not m.get("limit") and not m.get("research_partial_dataset"),
+          label + " 数据不完整")
+    check(profile["overrides"] == m["planner_overrides"], label + " 参数不匹配")
+    check(profile["data_sha256"] == m["dataset"]["sha256"], label + " 输入不匹配")
+    check(m["energy_checked"] and m["charge_compliance"] == "passed"
+          and not any(m[k] for k in ("cell_conflicts", "edge_conflicts", "late",
+                                     "beyond_horizon")), label + " 存在约束错误")
+    missing = m["tasks"] - m["served"]
+    check(missing >= 0 and m["backlog_final"] == missing, label + " 任务数量不一致")
+    if missing:
+        check(m["verification_state"] == "failed" and len(m["errors"]) == 1
+              and m["errors"][0].startswith(f"任务缺失 {missing} 单"),
+              f"{label} 非预期错误 {m['errors']}")
+    else:
+        check(m["verification_state"] == "passed" and not m["errors"],
+              f"{label} 轨迹校验失败 {m['errors']}")
+    check(not evaluate_metrics(case, m)["missing"], label + " 缺少验收证据")
+
+
+def collect(run, profiles):
+    validate_profiles(profiles)
+    with (run / "summary.csv").open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    check(len(rows) == len(profiles), "扫描尚未完成")
+    choices, files, evidence = {}, {}, []
+    for i, (p, row) in enumerate(zip(profiles, rows), 1):
+        case, n = p["case"], p["n"]
+        tag = f"{case}_{n}agv_research-strict{i}"
+        m = read_json(run / (tag + ".json"))
+        check_run(m, p)
+        inputs = resolve_paths(str(RES / "data"), *case.split("_"))
+        check(dataset_identity(*inputs)["sha256"] == p["data_sha256"], tag)
+        for kind in ("plan", "paths"):
+            m["trajectory"][kind]["path"] = str(run / f"{kind}_{tag}.csv")
+        expected = dict(run=i, **summarize(m, {}))
+        check(row == {k: str(v) for k, v in expected.items()}, tag + " 汇总不一致")
+        evidence.append(dict(tag=tag, **{k: m[k] for k in (
+            "simulation_windows", "verification_state", "energy_checked",
+            "charge_compliance", "cell_conflicts", "edge_conflicts", "errors",
+            "attempt_p95_ms", "attempt_p99_ms", "task_round_step_max_ms",
+            "min_soc_pct", "charge_seconds", "fail_reasons")}))
+        if row["status"] == "pass" and (case not in choices or n < choices[case][0]):
+            choices[case] = (n, p, tag)
+    check(set(choices) == set(CASES), f"缺少全项通过的算例 {set(CASES)-choices.keys()}")
+    for _, _, tag in choices.values():
+        for kind in ("plan", "paths"):
+            name = f"{kind}_{tag}.csv"
+            files["研究/结果/" + name] = run / name
+    return [choices[c][1] for c in CASES], files, evidence
+
+
+def replay():
+    from verifier import verify
+    with (RES / "复核/全档实测.csv").open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    selected = read_json(RES / "复核/推荐参数.json")
+    check(len(selected) == len(CASES) and {p["case"] for p in selected} == set(CASES),
+          "推荐档必须覆盖五个算例")
+    for p in selected:
+        case, n = p["case"], p["n"]
+        row, = [r for r in rows if r["case"] == case and int(r["agv"]) == n]
+        check(row["status"] == "pass", case)
+        tag = f"{case}_{n}agv_research-strict{row['run']}"
+        mp, tp, fp = resolve_paths(str(RES / "data"), *case.split("_"))
+        check(dataset_identity(mp, tp, fp)["sha256"] == p["data_sha256"], case)
+        paths = [RES / "结果" / f"{kind}_{tag}.csv" for kind in ("plan", "paths")]
+        for path, kind in zip(paths, ("plan", "paths")):
+            check(sha256_file(path) == row[kind+"_sha256"], path)
+        rep = verify(mp, tp, *paths, fleet_path=fp, fleet_n=n, expected_case=case)
+        check(not rep["errors"] and rep["energy_checked"], rep["errors"])
+        for field in ("tasks", "served", "window", "distance", "work_seconds",
+                      "last_finish", "late", "max_single_cage", "backlog_final"):
+            check(rep[field] == float(row[field]), f"{case} {field}")
+        print(tag, "OK", rep["served"], rep["window"], flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--run", type=Path)
+    ap.add_argument("--zip", type=Path)
+    ap.add_argument("--replay", action="store_true")
+    args = ap.parse_args()
+    if args.replay:
+        return replay()
+    if not args.run:
+        ap.error("请传入 --run 或 --replay")
+    res = RES / "复核"
+    chosen, files, evidence = collect(args.run, read_json(res / "全档参数.json"))
+    generated = {"全档实测.csv": (args.run / "summary.csv").read_bytes()}
+    for filename, obj in (("推荐参数.json", chosen), ("全档校验.json", evidence)):
+        generated[filename] = json.dumps(obj, ensure_ascii=False, indent=2).encode()
+    for name, data in generated.items():
+        path = res / name
+        if path.exists():
+            check(path.read_bytes() == data, f"已有不同记录 {path}")
+        else:
+            path.write_bytes(data)
+    print("推荐档位", [(p["case"], p["n"]) for p in chosen])
+    if not args.zip:
+        return
+    for path in [*HERE.glob("*.py"), HERE / "requirements.txt",
+                 RES / "赛题1.3配套材料/赛题二_地图.json",
+                 *(RES / "赛题1.3配套材料/充电专项").glob("*.csv"),
+                 RES / "赛题1.3配套材料/充电专项/说明.md",
+                 *(RES / "data/正式实验").rglob("*"), *res.glob("*.json"),
+                 *res.glob("*.csv"), res / "说明.md", RES / "文档/赛题要求全景.md",
+                 *(RES / "分析脚本" / name for name in (
+                     "cmp_ref.py", "check_basic.py", "check_release.py", "freeze_final.py")),
+                 RES / "构建交付包.ps1"]:
+        if path.is_file():
+            files["研究/" + path.relative_to(RES).as_posix()] = path
+    files["README.md"] = res / "全档报告.md"
+    with zipfile.ZipFile(args.zip, "x", zipfile.ZIP_DEFLATED) as z:
+        for name, path in sorted(files.items()):
+            z.write(path, name)
+        z.writestr("SHA256SUMS.txt", "".join(
+            f"{sha256_file(path)}  {name}\n" for name, path in sorted(files.items())))
+    with zipfile.ZipFile(args.zip) as z:
+        for name, path in files.items():
+            check(hashlib.sha256(z.read(name)).hexdigest() == sha256_file(path), name)
+    print(args.zip, sha256_file(args.zip))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

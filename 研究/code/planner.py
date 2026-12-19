@@ -25,6 +25,19 @@ from core import Car, DIRS, DIR_OF, Grid, INF, Reservation, rot_seconds
 Coord = tuple[int, int]
 
 
+def clip_return(occ, horizon):
+    """截断回程。若下一步移动在窗外，就不启动为这一步准备的转向。"""
+    prefix = [step for step in occ if step[0] <= horizon]
+    # turn 记录旧朝向，随后的 move 才记录新朝向。保留每秒占格和旧朝向，
+    # 在提交预约、计算作业时长与电量之前就决定在最后一个格静止等待。
+    for i in range(len(prefix) - 1, -1, -1):
+        t, cell, action, head = prefix[i]
+        if action != "turn":
+            break
+        prefix[i] = (t, cell, "wait", head)
+    return prefix
+
+
 class Planner:
     def __init__(self, scene, grid: Grid, cars: list, tasks: list,
                  horizon: int = 4800, log=print,
@@ -2393,7 +2406,7 @@ class Planner:
                 # 超出 4800 秒的轨迹会被判违规。
                 # 不能改成「原地待命到结束」——那样会用一段超长等待永久占死放笼点，
                 # 让别的车无法在此卡点完成（实测会丢单）。
-                occ3 = [x for x in occ3 if x[0] <= self.horizon]
+                occ3 = clip_return(occ3, self.horizon)
                 last = occ3[-1] if occ3 else (finish, D, "wait", head2)
                 home, head3 = last[1], last[3]
                 # 车辆轨迹最后一个真实时刻是 last[0]，不能把 car.t 直接推到

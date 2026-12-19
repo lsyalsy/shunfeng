@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from core import Car, Grid
+from charging import ChargingBay
 from data_io import Scene, Task
 from planner import Planner
 from run_real import write_paths, write_plan
@@ -34,7 +35,9 @@ def build():
         upoints={"U001": (1, 1), "U002": (1, 6)},
         dpoints={"D001": (10, 1), "D002": (10, 6)},
         cards={"C001": (11, 1), "C002": (11, 6)},
-        chargers=[(11, 3)], waits=[(11, 4)], params=rt,
+        chargers=[(11, 3)], waits=[(11, 4), (11, 5)], params=rt,
+        charge_bays={"E1": ChargingBay("E1", (11, 3), ((11, 4), (11, 5)),
+                                       ((11, 2), (10, 3)))},
     )
     sc.agv_id = ["V001", "V002", "V003"]
     sc.starts = [(0, 1), (0, 6), (0, 4)]
@@ -63,6 +66,8 @@ def main():
     pl.prepare()
     done = pl.dispatch()
     print(f"调度完成 {done}/{len(tasks)}，失败原因 {pl.fail_reasons or '无'}")
+    if done != len(tasks):
+        return 1
 
     tmp = tempfile.mkdtemp(prefix="sf_selftest_")
     plan_csv = os.path.join(tmp, "plan.csv")
@@ -74,6 +79,7 @@ def main():
     import json
     d_card = {t.d_id: t.card for t in tasks}
     mp = {"列数": sc.nx, "行数": sc.ny,
+          "充电位": [{"编号": "E1", "横坐标": 11, "纵坐标": 3}],
           "障碍物坐标": [[x, y] for (x, y) in sc.blocked],
           "上料点": [{"编号": k, "横坐标": v[0], "纵坐标": v[1]}
                      for k, v in sc.upoints.items()],
@@ -105,8 +111,15 @@ def main():
         print("提示：本工程未附带 verifier.py，跳过逐秒校验。")
         return 0
 
+    fleet_csv = os.path.join(tmp, "fleet.csv")
+    with open(fleet_csv, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["AGV编号", "车型", "横坐标", "纵坐标", "初始朝向", "初始电量百分比"])
+        for i, v in enumerate(sc.agv_id):
+            w.writerow([v, "差速" if sc.kinds[i] == "diff" else "全向", *sc.starts[i],
+                        "NESW"[sc.headings[i]], sc.soc0[i] * 100])
     rep = verify(map_json, task_csv, plan_csv, path_csv, horizon=600,
-                 warm=100, win_end=500)
+                 warm=100, win_end=500, fleet_path=fleet_csv, fleet_n=len(cars))
     print(f"逐秒校验：同格冲突 {rep['cell_conflicts']}，对向交换 "
           f"{rep['edge_conflicts']}，完成 {rep['served']}/{rep['tasks']}，"
           f"按时率 {rep['on_time_rate']:.0%}")

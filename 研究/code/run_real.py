@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import math
 import os
 import sys
 import time
@@ -89,7 +90,57 @@ def write_paths(path, cars):
                 w.writerow([c.agv, kind, t0, t1, cell[0], cell[1], act, head])
 
 
+def percentile(samples, p):
+    """最近秩分位数，对空样本不伪造计时。"""
+    if not samples:
+        return None
+    return sorted(samples)[math.ceil(len(samples) * p / 100) - 1]
+
+
+def simulate_windows(cars, horizon, started):
+    """全量离线调度后逐秒推进车辆，首窗含读入、预处理与全部派单时间。
+
+    t=0 是初态；每 600 秒记录行驶、作业和放笼完成数。独立 CSV 校验另计。
+    不将离线回放解释为逐秒在线调度耗时。
+    """
+    if horizon <= 0 or horizon % 600:
+        raise ValueError("仿真时长必须为 600 秒的正整数倍")
+    if not cars or any(not getattr(c, "segs", None) for c in cars):
+        return None
+    indices = [0] * len(cars)
+    windows = []
+    prev = started
+    for begin in range(0, horizon, 600):
+        distance = work = completed = 0
+        for t in range(begin + 1, begin + 601):
+            for i, car in enumerate(cars):
+                segments = car.segs
+                k = indices[i]
+                if k == len(segments):
+                    continue  # 路径已结束，车辆停放在末格
+                if t > segments[k][1]:
+                    k += 1
+                    indices[i] = k
+                    if k == len(segments):
+                        continue
+                start, end, _, action, _ = segments[k]
+                if not start <= t <= end:
+                    raise ValueError(f"{car.agv} 仿真轨迹不连续 t={t}")
+                if action == "move":
+                    distance += 1
+                if action in ("move", "turn", "pick", "drop"):
+                    work += 1
+                if action == "drop" and t == end:
+                    completed += 1
+        now = time.perf_counter()
+        windows.append(dict(end=begin+600, elapsed_s=now-prev, distance=distance,
+                            work_seconds=work, served=completed))
+        prev = now
+    return windows
+
+
 def main():
+    started = time.perf_counter()
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=None)
     ap.add_argument("--map", default="M10")
@@ -190,6 +241,10 @@ def main():
     pl.prepare()
     done = pl.dispatch()
     solve_s = time.perf_counter() - t_all
+    windows = simulate_windows(cars, SIM_END, started)
+    if windows:
+        print(f"离线仿真 600 秒分窗最大耗时（首窗含全量求解）"
+              f" {max(w['elapsed_s'] for w in windows):.3f} s")
     t_export = time.perf_counter()
 
     output_dir = os.path.abspath(args.output_dir)
@@ -327,6 +382,10 @@ def main():
                      fleet_path=fp, fleet_kind=args.fleet_kind,
                      fleet_n=args.agv,
                      expected_case=f"{sc.name}_{args.case}")
+        if windows:
+            for field in ("distance", "work_seconds", "served"):
+                if sum(w[field] for w in windows) != rep[field]:
+                    rep["errors"].append(f"仿真与独立校验指标不一致 {field}")
         if rep["errors"]:
             # 必须在写 JSON 之前更新；不能只在控制台打印后把状态留在 passed。
             verify_failed = True
@@ -363,8 +422,11 @@ def main():
                 attempt_mean_ms=(sum(pl.attempt_ms) / len(pl.attempt_ms)
                                  if pl.attempt_ms else 0),
                 attempt_max_ms=max(pl.attempt_ms or [0]),
-                attempt_p95_ms=(sorted(pl.attempt_ms)[int(len(pl.attempt_ms) * 0.95)]
-                                if pl.attempt_ms else 0),
+                attempt_p95_ms=percentile(pl.attempt_ms, 95),
+                attempt_p99_ms=percentile(pl.attempt_ms, 99),
+                simulation_windows=windows,
+                step_p95_ms=percentile(steps, 95),
+                step_p99_ms=percentile(steps, 99),
                 max_single_cage=single,
                 step_mean_ms=sum(steps) / max(len(steps), 1),
                 step_max_ms=max(steps or [0]),
@@ -401,11 +463,10 @@ def main():
                     for tid, ms in sorted(
                         getattr(pl, "task_step_ms", {}).items(),
                         key=lambda item: -item[1])[:100]],
-                task_step_total_max_ms=round(
-                    max(getattr(pl, "task_step_ms", {}).values(), default=0.0), 3),
-                task_round_step_max_ms=round(
-                    max(getattr(pl, "task_round_step_ms", {}).values(),
-                        default=0.0), 3),
+                task_step_total_max_ms=max(
+                    getattr(pl, "task_step_ms", {}).values(), default=0.0),
+                task_round_step_max_ms=max(
+                    getattr(pl, "task_round_step_ms", {}).values(), default=0.0),
                 sipp_stats={k: {**v, "seconds": round(v["seconds"], 3)}
                             for k, v in getattr(pl, "sipp_stats", {}).items()},
                 stage_stats=pl.stage_stats,

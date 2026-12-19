@@ -27,15 +27,20 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 
-def load_paths(path, ny, horizon, overrun=None):
+def load_paths(path, nx, ny, horizon, overrun=None):
     """返回 (cars, issues)，逐秒展开到 horizon。
 
     每台车的分段必须从 t=0 开始、首尾连续且不重叠；文件结束后的时刻才补
     原地等待。中间缺口不再用后一段的值静默覆盖。
     """
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return _expand_paths(csv.DictReader(f), nx, ny, horizon, overrun)
+
+
+def _expand_paths(records, nx, ny, horizon, overrun):
     raw = {}
     issues = []
-    for ln, r in enumerate(read_csv(path), 2):
+    for ln, r in enumerate(records, 2):
         try:
             v = (r["AGV编号"] or "").strip()
             if not v:
@@ -43,27 +48,38 @@ def load_paths(path, ny, horizon, overrun=None):
             t0, t1 = int(r["起始时刻"]), int(r["结束时刻"])
             x, y = int(r["横坐标"]), int(r["纵坐标"])
             h = int(r["朝向"])
+            if h not in range(4):
+                raise ValueError(f"朝向非法 {h}")
             action_name = r["动作"].strip()
             if action_name not in ACT:
                 raise ValueError(f"未知动作 {action_name!r}")
             a = ACT[action_name]
+            if a == ACT["start"] and (t0, t1) != (0, 0):
+                raise ValueError("start 仅限 t=0")
+            if t0 == 0 and a not in (ACT["start"], ACT["wait"]):
+                raise ValueError("t=0 必须是初态快照")
             kind_text = r["车型"].strip()
             if kind_text not in ("全向", "差速"):
                 raise ValueError(f"未知车型 {kind_text!r}")
-        except (KeyError, ValueError) as exc:
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
             issues.append(f"路径第 {ln} 行字段非法：{exc}")
             continue
         if t0 < 0 or t1 < t0:
             issues.append(f"{v} 路径时段非法 [{t0},{t1}]")
             continue
-        ci = x * ny + y
-        if not (0 <= x < 10 ** 9 and 0 <= y < 10 ** 9):
-            issues.append(f"{v} 路径坐标非法 ({x},{y})")
+        if not (0 <= x < nx and 0 <= y < ny):
+            issues.append(f"{v} 路径第 {ln} 行坐标越界 ({x},{y})")
             continue
+        ci = x * ny + y
         if t1 > horizon:
             if overrun is not None:
                 overrun[v] = max(overrun.get(v, 0), t1)
-        kind = "diff" if r["车型"] == "差速" else "omni"
+            else:
+                issues.append(f"{v} 轨迹超出仿真时长")
+            if t0 > horizon:
+                continue
+            t1 = horizon
+        kind = "diff" if kind_text == "差速" else "omni"
         raw.setdefault(v, []).append((t0, t1, ci, a, h, kind))
 
     cars = {}
@@ -86,10 +102,6 @@ def load_paths(path, ny, horizon, overrun=None):
                 cells.extend([ci] * pad)
                 acts.extend([a] * pad)
                 heads.extend([h] * pad)
-            for t in range(max(t0, expected), t1 + 1):
-                cells[t] = ci
-                acts[t] = a
-                heads[t] = h
             expected = t1 + 1
         if not cells:
             issues.append(f"{v} 没有有效轨迹段")
@@ -232,7 +244,7 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
         errs.append(f"计划出现未知任务 {len(seen - set(tasks))} 个")
 
     over = {}
-    cars, path_issues = load_paths(path_path, ny, horizon, over)
+    cars, path_issues = load_paths(path_path, nx, ny, horizon, over)
     errs.extend(path_issues[:20])
     if len(path_issues) > 20:
         errs.append(f"另有轨迹连续性问题 {len(path_issues) - 20} 项")
@@ -279,7 +291,11 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
             if v in seen_fleet:
                 errs.append(f"车队编号重复：{v}")
             seen_fleet.add(v)
-            expected_cell = int(r["横坐标"]) * ny + int(r["纵坐标"])
+            x0, y0 = int(r["横坐标"]), int(r["纵坐标"])
+            if not (0 <= x0 < nx and 0 <= y0 < ny):
+                errs.append(f"{v} 初始坐标越界 ({x0},{y0})")
+                continue
+            expected_cell = x0 * ny + y0
             expected_head = HEAD_MAP.get(r["初始朝向"].strip().upper(), 0)
             expected_kind = "diff" if KIND_MAP.get(
                 r["车型"].strip(), "omni") == "diff" else "omni"
@@ -342,14 +358,34 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
 
     # 2) 越界/障碍/移动合法性/转向
     bad_cell = bad_move = bad_turn = bad_action = 0
+    first_turn = None
+    handling = {}
     for v in names:
         cells, acts, heads, kind = cars[v]
+        segments = handling[v] = []
+        turn_seconds = 0
         for t in range(T + 1):
             x, y = divmod(cells[t], ny)
             if not (0 <= x < nx and 0 <= y < ny) or (x, y) in blocked:
                 bad_cell += 1
         for t in range(1, T + 1):
             p, q = cells[t - 1], cells[t]
+            act = acts[t]
+            # 导出轨迹在转向结束后的第一秒更新朝向，也接受末个 turn 秒更新。
+            # 一段连续 turn 只能使用一次，wait/取放秒均不能充当转向。
+            if act == ACT["turn"]:
+                turn_seconds += 1
+            if heads[t] != heads[t - 1] or (turn_seconds and act != ACT["turn"]):
+                need = rot_seconds(heads[t - 1], heads[t], kind, rt)
+                if turn_seconds != need:
+                    bad_turn += 1
+                    first_turn = first_turn or (v, t)
+                turn_seconds = 0
+            if act in (ACT["pick"], ACT["drop"]):
+                if acts[t - 1] != act:
+                    start = t
+                if t == T or acts[t + 1] != act:
+                    segments.append((act, start, t))
             if p == q:
                 if acts[t] == ACT["move"]:
                     bad_action += 1
@@ -363,25 +399,12 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                 bad_move += 1
                 continue
             nd = DIR_OF[(qx - px, qy - py)]
-            if kind == "diff":
-                if heads[t] != nd:
-                    bad_turn += 1
-                    continue
-                need = rot_seconds(heads[t - 1], nd, "diff", rt)
-            else:
-                need = (rot_seconds(heads[t - 1], heads[t], "omni", rt)
-                        if heads[t] != heads[t - 1] else 0)
-            if need:
-                s = t - 1
-                while s - 1 >= 0 and cells[s - 1] == p:
-                    s -= 1
-                if t - s < need:
-                    bad_turn += 1
-                else:
-                    for k in range(t - need, t):
-                        if acts[k] not in (1, 3):
-                            bad_turn += 1
-                            break
+            if kind == "diff" and heads[t] != nd:
+                bad_turn += 1
+                first_turn = first_turn or (v, t)
+        if turn_seconds:
+            bad_turn += 1
+            first_turn = first_turn or (v, T)
     if bad_cell:
         errs.append(f"越界或穿障碍 {bad_cell} 次")
     if bad_move:
@@ -389,17 +412,19 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
     if bad_action:
         errs.append(f"动作与位移不一致 {bad_action} 次")
     if bad_turn:
-        errs.append(f"转向口径不符 {bad_turn} 次")
+        errs.append(f"转向口径不符 {bad_turn} 次，首例 {first_turn[0]} t={first_turn[1]}")
 
     # 3) 任务执行：点位、时长、到达约束、截止、见证计划与真实轨迹对账
     late = beyond = early = bad_pt = bad_dur = bad_start = bad_witness = 0
     finish = {}
+    expected_handling = {}
     for v, rows in by_car.items():
         if v not in cars:
             errs.append(f"计划引用了不存在的车辆 {v}")
             continue
         cells, acts, heads, kind = cars[v]
         prev_end = 0
+        expected = expected_handling[v] = []
         ps = int(rt["取笼耗时(秒)"]["差速" if kind == "diff" else "全向"])
         ds = int(rt["放笼耗时(秒)"])
 
@@ -425,47 +450,17 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                 continue
             if s < prev_end or s > pk:
                 bad_start += 1
-            if pk > T or fn > T or pk > fn:
+            if pk > T or fn > T or pk + ps > fn - ds:
                 bad_pt += 1
                 if fn > T:
                     beyond += 1
                 continue
             ui = tk["u"][0] * ny + tk["u"][1]
             di = tk["d"][0] * ny + tk["d"][1]
+            expected.extend(((ACT["pick"], pk + 1, pk + ps),
+                             (ACT["drop"], fn - ds + 1, fn)))
             if cells[pk] != ui or cells[fn] != di:
                 bad_pt += 1
-            else:
-                ok = True
-                for k in range(pk, pk + ps + 1):
-                    if k > T or cells[k] != ui:
-                        ok = False
-                        break
-                if ok:
-                    for k in range(pk + 1, pk + ps + 1):
-                        if k > T or acts[k] != ACT["pick"]:
-                            ok = False
-                            break
-                # pk 必须是到达 U 的那一秒，不能是取笼动作中间的某个时刻。
-                if ok and (acts[pk] == ACT["pick"]
-                           or (pk > 0 and acts[pk - 1] == ACT["pick"])):
-                    ok = False
-                if ok:
-                    for k in range(fn - ds, fn + 1):
-                        if k < 0 or cells[k] != di:
-                            ok = False
-                            break
-                if ok:
-                    for k in range(fn - ds + 1, fn + 1):
-                        if k < 0 or acts[k] != ACT["drop"]:
-                            ok = False
-                            break
-                # fn 是放笼动作结束秒；前后多一秒 drop 都说明计划时刻被挪动。
-                if ok and acts[fn] != ACT["drop"]:
-                    ok = False
-                if ok and fn + 1 <= T and acts[fn + 1] == ACT["drop"]:
-                    ok = False
-                if not ok:
-                    bad_dur += 1
             if pk < tk["arrive"]:
                 early += 1
             if fn > tk["deadline"]:
@@ -474,6 +469,17 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                 beyond += 1
             finish[tid] = fn
             prev_end = fn
+    # 计划已按车排序且不重叠，逐段相等即保证空载→取一笼→放同一笼→空载。
+    # 位移只能是 move，因此已核对起止点的整段取放也必须原地完成。
+    for v, actual in handling.items():
+        expected = expected_handling.get(v, [])
+        if actual != expected:
+            bad_dur += 1
+            if bad_dur <= 5:
+                i = next((i for i, pair in enumerate(zip(actual, expected))
+                          if pair[0] != pair[1]), min(len(actual), len(expected)))
+                errs.append(f"{v} 取放动作未匹配计划，段 {i+1} "
+                            f"实际 {actual[i:i+1]}，计划 {expected[i:i+1]}")
     if bad_start:
         errs.append(f"车辆提前开启下一任务或空驶/取笼时刻倒置 {bad_start} 次")
     if bad_witness:
@@ -623,6 +629,8 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
         on_time_rate=(len(finish) - late) / max(len(finish), 1),
         late=late, beyond_horizon=beyond,
         last_finish=max(finish.values()) if finish else 0,
+        max_single_cage=max((fn - tasks[tid]["arrive"] for tid, fn in finish.items()),
+                            default=0),
         distance=dist, work_seconds=work, energy_kwh=work / 3600.0,
         energy_checked=energy_checked, min_soc_pct=min_soc_pct,
         charge_seconds=charge_seconds,

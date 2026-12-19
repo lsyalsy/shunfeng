@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.abspath(os.path.join(HERE, ".."))
 CODE = os.path.join(RES, "code")
 sys.path.insert(0, CODE)
+from acceptance import evaluate_metrics  # noqa: E402
 OUT = os.path.join(CODE, "output")
 DEST = os.path.join(RES, "最终冻结")
 PY = sys.executable
@@ -177,10 +178,12 @@ def main():
             write_freeze_record(out_dir, record_name, rows)
             continue
         d = json.load(open(js, encoding="utf-8"))
-        status = "pass" if rc == 0 and not d.get("errors") and d["late"] == 0 \
-            and d["served"] == d["tasks"] and d["cell_conflicts"] == 0 \
-            and d["edge_conflicts"] == 0 else "fail"
+        verdict = evaluate_metrics(f"{mp}_{case}", d)
+        status = verdict["status"] if rc == 0 else "fail"
         row = dict(case=f"{mp}_{case}", N=n, status=status, rc=rc,
+                   transport=verdict["transport"], reference=verdict["reference"],
+                   timing=verdict["timing"], failures=",".join(verdict["failures"]),
+                   missing=",".join(verdict["missing"]),
                    wall_s=round(wall, 2), solve_s=round(d["solve_s"], 2),
                    peak_mb=round(peak, 1), window=d["window"],
                    backlog_begin=d["backlog_begin"], backlog_end=d["backlog_end"],

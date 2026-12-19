@@ -29,6 +29,7 @@ RUNS = os.path.join(RES, "官方档位扫描", "runs")
 from data_io import (OFFICIAL_FLEET_SIZES, dataset_identity, find_base,
                      parse_case_tag, resolve_paths, validate_case_tag)  # noqa: E402
 from run_real import planner_overrides  # noqa: E402
+from acceptance import REFERENCE, evaluate_metrics  # noqa: E402
 PY = sys.executable
 
 CASES = [("M10", "3000"), ("M10", "4500"), ("M10", "6000"),
@@ -51,18 +52,7 @@ FLEET_RESEARCH_SAFE = [
     ("M20", "4500", 263, {"tail_guard": 50, "window_boost": 60}),
 ]
 
-BASE = {
-    ("M05", "4500"): dict(window=4500, b0=45, b1=45, single=338, last=4762,
-                          dist=1461399),
-    ("M10", "3000"): dict(window=3000, b0=45, b1=45, single=338, last=4767,
-                          dist=1450112),
-    ("M10", "4500"): dict(window=4500, b0=45, b1=45, single=371, last=4762,
-                          dist=1450112),
-    ("M10", "6000"): dict(window=6000, b0=45, b1=45, single=338, last=4767,
-                          dist=1450112),
-    ("M20", "4500"): dict(window=4500, b0=45, b1=45, single=601, last=4764,
-                          dist=1439895),
-}
+BASE = {tuple(case.split("_")): ref for case, ref in REFERENCE.items()}
 
 COLS = ["算例", "车数", "车型配比", "窗内完成", "吞吐", "积压期初",
         "积压期末", "积压结束", "全部完成", "按时率", "超时单数",
@@ -70,14 +60,15 @@ COLS = ["算例", "车数", "车型配比", "窗内完成", "吞吐", "积压期
         "总成本", "同格冲突", "对向交换", "校验", "求解耗时s",
         "单步均值ms", "单步最大ms", "峰值内存MB", "状态", "未通过项",
         "参照窗内", "参照最长单笼", "参照最后放笼", "参照里程", "里程降幅",
-        "是否全面不输参照"]
+        "是否全面不输参照", "运输约束", "计时", "整单累计最大ms"]
 
 SCAN_COLS = ["算例", "N", "口径", "参数指纹", "状态", "失败项", "served", "tasks",
              "window", "ref_window", "b0", "b1", "bf", "late", "single",
              "ref_single", "last", "ref_last", "distance", "ref_dist",
              "cell_conf", "edge_conf", "errors", "solve_s", "step_max_ms",
              "attempt_max_ms", "verification_state", "energy_checked",
-             "charge_compliance", "peak_mem_mb", "json", "log"]
+             "charge_compliance", "peak_mem_mb", "json", "log",
+             "运输约束", "参照对比", "计时", "task_step_total_max_ms"]
 
 
 def peak_working_set_mb(pid: int) -> float:
@@ -112,24 +103,8 @@ def peak_working_set_mb(pid: int) -> float:
 
 
 def judge(mp, case, d):
-    r = BASE[(mp, case)]
-    checks = {
-        "window": d["window"] >= r["window"],
-        "b0": d["backlog_begin"] <= r["b0"],
-        "b1": d["backlog_end"] <= r["b1"],
-        "bf": d["backlog_final"] == 0,
-        "served": d["served"] == d["tasks"],
-        "late": d["late"] == 0,
-        "single": d.get("max_single_cage", 10 ** 9) <= r["single"],
-        "last": d["last_finish"] <= r["last"],
-        "dist": d["distance"] <= r["dist"],
-        "conflict": d["cell_conflicts"] == 0 and d["edge_conflicts"] == 0,
-        "errors": not d.get("errors"),
-        "verification": d.get("verification_state") == "passed",
-        "energy_checked": d.get("energy_checked") is True,
-    }
-    failed = [k for k, v in checks.items() if not v]
-    return not failed, failed
+    v = evaluate_metrics(f"{mp}_{case}", d)
+    return v["recommended"], v["failures"] + v["missing"]
 
 
 def fingerprint(overrides, dataset_sha256=None):
@@ -192,12 +167,20 @@ def stop_process_tree(p):
     if p.poll() is not None:
         return
     if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       check=False)
+        try:
+            result = subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    check=False, timeout=5)
+            if result.returncode and p.poll() is None:
+                p.kill()
+        except (OSError, subprocess.TimeoutExpired):
+            p.kill()
     else:
         try:
-            os.killpg(os.getpgid(p.pid), signal.SIGKILL)
+            if os.getpgid(p.pid) == p.pid:
+                os.killpg(p.pid, signal.SIGKILL)
+            else:
+                p.kill()
         except (ProcessLookupError, PermissionError):
             p.kill()
     try:
@@ -274,11 +257,13 @@ def run_one(mp, case, n, variant, overrides, timeout, run_tag="", runs_dir=None)
         return dict(status="error" if rc == 3 else "fail", failed=reason,
                     d=d, solve_s=d.get("solve_s", wall), peak_mem_mb=peak,
                     json=js, log=log, rc=rc)
-    passed, failed = judge(mp, case, d)
+    verdict = evaluate_metrics(f"{mp}_{case}", d)
     if not validate_case_tag(parse_case_tag(d.get("tag", name)),
                              d.get("fleet_kind", "original"))[0]:
-        passed, failed = False, failed + ["结果标签口径非法"]
-    return dict(status="pass" if passed else "fail", failed=",".join(failed),
+        verdict["status"] = "fail"
+        verdict["failures"].append("结果标签口径非法")
+    return dict(status=verdict["status"],
+                failed=",".join(verdict["failures"] + verdict["missing"]),
                 d=d, solve_s=d.get("solve_s", wall),
                 peak_mem_mb=peak or d.get("peak_mem_mb", 0),
                 json=js, log=log, rc=rc)
@@ -295,7 +280,12 @@ def relpath_res(path):
 def scan_row(mp, case, n, variant, r, fp=""):
     d = r.get("d", {})
     ref = BASE[(mp, case)]
+    v = evaluate_metrics(f"{mp}_{case}", d, run_status=r["status"])
     return {
+        "运输约束": v.get("transport", "unverified"),
+        "参照对比": v.get("reference", "unverified"),
+        "计时": v.get("timing", "unverified"),
+        "task_step_total_max_ms": d.get("task_step_total_max_ms", ""),
         "算例": f"{mp}_{case}", "N": n, "口径": variant,
         "参数指纹": fp, "状态": r["status"], "失败项": r["failed"],
         "served": d.get("served", ""), "tasks": d.get("tasks", ""),
@@ -326,7 +316,7 @@ def scan_row(mp, case, n, variant, r, fp=""):
 def matrix_row(mp, case, n, variant, r):
     d = r["d"]
     ref = BASE[(mp, case)]
-    passed = r["status"] == "pass"
+    v = evaluate_metrics(f"{mp}_{case}", d)
     return [
         f"{mp}_{case}", n, f"全向{d['omni']}/差速{d['diff']}",
         d["window"], f"{d['throughput']:.0f}", d["backlog_begin"],
@@ -342,7 +332,8 @@ def matrix_row(mp, case, n, variant, r):
         r["status"], r["failed"],
         ref["window"], ref["single"], ref["last"], ref["dist"],
         f"{(1 - d['distance'] / ref['dist']):.1%}",
-        "是" if passed else "否",
+        "是" if v["reference"] == "pass" else "否",
+        v["transport"], v["timing"], d.get("task_step_total_max_ms", ""),
     ]
 
 
@@ -454,9 +445,11 @@ def main():
         if not identity_ok(mp, case, n, overrides, d, legacy_allowed,
                            dataset_sha256, require_dataset):
             raise ValueError("metrics 身份、参数或数据集指纹不匹配")
-        passed, failed = judge(mp, case, d)
-        return dict(status="pass" if passed else "fail",
-                    failed=",".join(failed), d=d,
+        verdict = evaluate_metrics(f"{mp}_{case}", d)
+        if verdict["missing"]:
+            raise ValueError(f"旧记录缺少验收字段 {verdict['missing']}")
+        return dict(status=verdict["status"],
+                    failed=",".join(verdict["failures"]), d=d,
                     solve_s=d.get("solve_s", 0), peak_mem_mb=0,
                     json=js, log=log, rc=0)
 
@@ -527,11 +520,15 @@ def main():
     print("扫描：", scan_path)
 
     if variant == "official":
-        print("\n各算例已测试通过的最小官方 N（非单调，仅表示五档中的最小通过值）：")
+        print("\n各算例已测试的最小档位（不推断未通过档位在数学上不可行）：")
         for mp, case in selected:
-            ok_n = [int(row["N"]) for row in scan_rows
-                    if row["算例"] == f"{mp}_{case}" and row["状态"] == "pass"]
-            print(f"  {mp}_{case}: {min(ok_n) if ok_n else '无'}")
+            group = [row for row in scan_rows if row["算例"] == f"{mp}_{case}"]
+            feasible = [int(r["N"]) for r in group if r["运输约束"] == "pass"]
+            timed = [int(r["N"]) for r in group if r["运输约束"] == r["计时"] == "pass"]
+            strict = [int(r["N"]) for r in group if r["状态"] == "pass"]
+            print(f"  {mp}_{case}: 运输 {min(feasible, default='无')}，"
+                  f"运输及计时 {min(timed, default='无')}，"
+                  f"内部全项 {min(strict, default='无')}")
 
     # 扫描本身完成即 0；有配置失败不意味着扫描脚本崩溃，便于批量记录。
     return 0

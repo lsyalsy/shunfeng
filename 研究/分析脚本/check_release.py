@@ -30,6 +30,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, CODE)
 
 from data_io import OFFICIAL_FLEET_SIZES, parse_case_tag, validate_case_tag  # noqa: E402
+from acceptance import evaluate_metrics  # noqa: E402
 
 CASES = ["M10_3000", "M10_4500", "M10_6000", "M05_4500", "M20_4500"]
 EXPECTED_N = {"M10_3000": 200, "M10_4500": 300, "M10_6000": 400,
@@ -119,7 +120,16 @@ def main(argv=None):
                          "但仍核对冻结哈希，不代表全项官方验收")
     args = ap.parse_args(argv)
 
+    pkg = os.path.join(ROOT, "交付包")
+    zip_path = os.path.join(ROOT, "顺丰杯_赛题1.3_交付包.zip")
+    if not args.skip_zip:
+        check(os.path.isdir(pkg), f"缺少交付目录：{pkg}")
+        check(os.path.isfile(zip_path), f"缺少正式 ZIP：{zip_path}")
     scan_path = os.path.join(OUT, "官方档位扫描_official.csv")
+    check(os.path.isfile(scan_path), f"缺少正式扫描表：{scan_path}")
+    if errors:
+        print("\n".join(errors))
+        return 1
     scan = rows(scan_path)
     check(len(scan) == 25, f"官方扫描应为 25 行，实际 {len(scan)}")
     for case in CASES:
@@ -170,16 +180,8 @@ def main(argv=None):
               f"{case} 动作/放笼超出 4800 秒")
         check(d["solve_s"] <= 120, f"{case} 求解超过 120 秒")
         if not args.historical_release:
-            check(d.get("verification_state") == "passed",
-                  f"{case} 未记录为已独立校验")
-            check(d.get("energy_checked") is True,
-                  f"{case} 未记录电量核验通过")
-            check(d.get("charge_compliance") == "passed",
-                  f"{case} 缺少完整充电/FIFO 合规证据")
-            for field in ("step_max_ms", "attempt_max_ms"):
-                value = d.get(field)
-                check(isinstance(value, (int, float)) and value <= 100,
-                      f"{case} {field} 缺失或超过内部加严 100ms：{value}")
+            v = evaluate_metrics(case, d)
+            check(v["recommended"], f"{case} 未通过验收：失败 {v['failures']}，缺失 {v['missing']}")
         else:
             notes.append(f"{case} 按历史模式复核；新增性能/充电证据不作为 v1.3.0 重发依据")
         for kind, field in (("plan", "plan_sha256"), ("paths", "paths_sha256")):
@@ -319,11 +321,6 @@ def main(argv=None):
         rc, tag_type, _ = git("cat-file", "-t", "v1.3.0-official")
         check(rc == 0 and tag_type == "tag", "v1.3.0-official 必须是 annotated tag")
 
-    pkg = os.path.join(ROOT, "交付包")
-    zip_path = os.path.join(ROOT, "顺丰杯_赛题1.3_交付包.zip")
-    if not args.skip_zip:
-        check(os.path.isdir(pkg), f"缺少交付目录：{pkg}")
-        check(os.path.isfile(zip_path), f"缺少正式 ZIP：{zip_path}")
     check(args.allow_dirty or os.path.isfile(os.path.join(ROOT, "交付包SHA256.txt")),
           "缺少 交付包SHA256.txt")
     if not args.skip_zip and os.path.isdir(pkg):

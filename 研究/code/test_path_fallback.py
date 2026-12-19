@@ -12,6 +12,27 @@ from planner import Planner
 
 
 class LoadedFallbackFieldTests(unittest.TestCase):
+    def test_mixed_coordinate_types_reuse_one_compiled_signature(self):
+        try:
+            import numba
+        except ImportError:
+            self.skipTest("可选 Numba 不可用")
+        g = Grid(60, 8, [(20, 3)])
+        g.use_numba = g.use_numba_path = True
+        g.warm_numba_path()
+        reference = Grid(60, 8, [(20, 3)])
+        expected = reference.path((1, 3), (55, 3), reference.field((55, 3)), 1)
+        for dtype in (int, np.int32, np.int64):
+            start, goal = (dtype(1), dtype(3)), (dtype(55), dtype(3))
+            field = g.field(goal, box=(0, 0, 60, 8), src=start)
+            path = g.path(start, goal, field, dtype(1))
+            self.assertEqual(path, expected)
+            self.assertTrue(all(type(x) is int for xy in path for x in xy))
+            if dtype is int and not numba.config.DISABLE_JIT:
+                signatures = (list(g._numba_bfs.signatures), list(g._numba_path.signatures))
+            if not numba.config.DISABLE_JIT:
+                self.assertEqual(signatures, (g._numba_bfs.signatures, g._numba_path.signatures))
+
     def test_fd_field_equals_plain_field_without_static_park(self):
         g = Grid(12, 9, {(5, 4), (5, 5)})
         goal = (9, 6)

@@ -17,6 +17,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import platform
 import subprocess
@@ -41,21 +42,60 @@ REFERENCE = {
     "M10_6000": dict(window=6000, b0=45, b1=45, single=338, last=4767, dist=1450112),
     "M20_4500": dict(window=4500, b0=45, b1=45, single=601, last=4764, dist=1439895),
 }
-HARD_NUMERIC = {
+EXPECTED_TASKS = {"M10_3000": 3695, "M10_4500": 5195, "M10_6000": 6695,
+                  "M05_4500": 5195, "M20_4500": 5195}
+NUMERIC_CHECKS = {
     "window": lambda d, r: d.get("window", -1) >= r["window"],
     "b0": lambda d, r: d.get("backlog_begin", 10**18) <= r["b0"],
     "b1": lambda d, r: d.get("backlog_end", 10**18) <= r["b1"],
     "bf": lambda d, r: d.get("backlog_final", -1) == 0,
     "served": lambda d, r: d.get("served") == d.get("tasks") and d.get("tasks") is not None,
     "late": lambda d, r: d.get("late", -1) == 0,
+    "deadline": lambda d, r: 0 <= d["max_single_cage"] <= 1200,
+    "horizon": lambda d, r: 0 <= d["last_finish"] <= 4800,
     "single": lambda d, r: d.get("max_single_cage", 10**18) <= r["single"],
     "last": lambda d, r: d.get("last_finish", 10**18) <= r["last"],
     "dist": lambda d, r: d.get("distance", 10**18) <= r["dist"],
     "conflicts": lambda d, r: d.get("cell_conflicts", -1) == 0
     and d.get("edge_conflicts", -1) == 0,
-    "errors": lambda d, r: not d.get("errors"),
+    "errors": lambda d, r: d.get("errors") == [],
     "beyond_horizon": lambda d, r: d.get("beyond_horizon", 0) == 0,
 }
+
+REFERENCE_ONLY = {"b0", "b1", "single", "last", "dist"}
+TIMING = {"step_max_ms", "attempt_max_ms", "task_round_step_max_ms",
+          "task_step_total_max_ms", "simulation_windows"}
+
+
+def valid_elapsed(value, limit):
+    return (type(value) in (float, int) and math.isfinite(value)
+            and 0 <= value <= limit)
+
+
+def windows_ok(metrics):
+    """只接受完整的 8 段实测时间，首段必须包含全量求解。"""
+    windows = metrics["simulation_windows"]
+    if not isinstance(windows, list) or len(windows) != 8:
+        return False
+    for i, w in enumerate(windows, 1):
+        if (not isinstance(w, dict) or w.get("end") != i * 600
+                or not valid_elapsed(w.get("elapsed_s"), 120) or w["elapsed_s"] == 0):
+            return False
+    if not valid_elapsed(metrics.get("solve_s"), windows[0]["elapsed_s"]):
+        return False
+    for field in ("served", "distance", "work_seconds"):
+        if (any(type(w.get(field)) is not int or w[field] < 0 for w in windows)
+                or sum(w[field] for w in windows) != metrics.get(field)):
+            return False
+    return sum(w["served"] for w in windows[1:7]) == metrics.get("window")
+
+
+def layer_status(failures, missing, keys):
+    if set(failures) & keys:
+        return "fail"
+    if set(missing) & keys:
+        return "unverified"
+    return "pass"
 
 
 def sha256_file(path: str | os.PathLike) -> str:
@@ -114,7 +154,8 @@ def evaluate_metrics(case: str, metrics: dict | None, *,
         "dist": ("distance",), "conflicts": ("cell_conflicts", "edge_conflicts"),
         "errors": ("errors",), "beyond_horizon": ("beyond_horizon",),
     }
-    for key, check in HARD_NUMERIC.items():
+    field_for.update(deadline=("max_single_cage",), horizon=("last_finish",))
+    for key, check in NUMERIC_CHECKS.items():
         fields = field_for[key]
         absent = [f for f in fields if f not in metrics or metrics[f] is None]
         if absent:
@@ -126,6 +167,9 @@ def evaluate_metrics(case: str, metrics: dict | None, *,
             ok = False
         if not ok:
             failures.append(key)
+    if (metrics.get("tasks") is not None and metrics["tasks"] != EXPECTED_TASKS[case]
+            or metrics.get("limit") or metrics.get("research_partial_dataset")):
+        failures.append("partial_dataset")
 
     if metrics.get("verification_state") != "passed":
         if "verification_state" in metrics:
@@ -143,26 +187,30 @@ def evaluate_metrics(case: str, metrics: dict | None, *,
     solve_s = metrics.get("solve_s")
     if solve_s is None:
         missing.append("solve_s")
-    elif float(solve_s) > 120:
+    elif not valid_elapsed(solve_s, 120):
         failures.append("solve_s")
     if strict_performance:
-        for field in ("step_max_ms", "attempt_max_ms"):
+        for field in ("step_max_ms", "attempt_max_ms", "task_step_total_max_ms"):
             value = metrics.get(field)
             if value is None:
                 missing.append(field)
-            elif float(value) > 100:
+            elif not valid_elapsed(value, 100):
                 failures.append(field)
+        if metrics.get("simulation_windows") is None:
+            missing.append("simulation_windows")
+        elif not windows_ok(metrics):
+            failures.append("simulation_windows")
         overrides = metrics.get("planner_overrides") or {}
         # 同轮立即续片会把一个任务的候选搜索拆成多个 step。必须核对
         # 跨片累计值；旧结果缺少该字段时不能仅凭较小的单片峰值通过。
-        if (overrides.get("batch_slice_continue")
+        if ((overrides.get("batch_slice_continue") or overrides.get("batch_slice_to_arrival_end"))
                 and (float(overrides.get("task_attempt_slice") or 0) > 0
                      or float(overrides.get("task_attempt_budget_ms") or 0) > 0)):
             field = "task_round_step_max_ms"
             value = metrics.get(field)
             if value is None:
                 missing.append(field)
-            elif float(value) > 100:
+            elif not valid_elapsed(value, 100):
                 failures.append(field)
     if not metrics.get("plan_sha256") and not (
             (metrics.get("trajectory") or {}).get("plan") or {}).get("sha256"):
@@ -177,8 +225,18 @@ def evaluate_metrics(case: str, metrics: dict | None, *,
         status = "unverified"
     else:
         status = "pass"
+    # 内部推荐仍要求全项不劣于参照。单独提供运输、参照及计时结论，
+    # 避免用参照最长时效代替任务本身的截止，或把旧 solve_s 当成仿真证据。
+    transport = (set(NUMERIC_CHECKS) - REFERENCE_ONLY) | {
+        "verification", "verification_state", "energy_checked", "partial_dataset",
+        "charge_compliance", "plan_sha256", "paths_sha256"}
     return {"status": status, "failures": sorted(set(failures)),
-            "missing": sorted(set(missing)), "recommended": status == "pass",
+            "missing": sorted(set(missing)),
+            "recommended": status == "pass" and strict_performance and require_charge,
+            "transport": layer_status(failures, missing, transport),
+            "reference": layer_status(failures, missing, REFERENCE_ONLY | {"window"}),
+            "timing": (layer_status(failures, missing, TIMING | {"solve_s"})
+                       if strict_performance else "unverified"),
             "strict_performance": strict_performance,
             "official_step_definition": "pending_confirmation"}
 
