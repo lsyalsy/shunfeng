@@ -56,7 +56,8 @@ class ScenarioTests(unittest.TestCase):
                     scene["上料点"].append(dict(编号="U"+tid, 横坐标=u[0], 纵坐标=u[1]))
                     scene["下料点"].append(dict(编号="D"+tid, 横坐标=d[0], 纵坐标=d[1],
                                                 所属发运卡位=card))
-                    scene["发运卡位"].append(dict(编号=card))
+                    cx, cy = {"A": (1, 1), "B": (2, 1), "C": (3, 1), "D": (3, 3)}[tid]
+                    scene["发运卡位"].append(dict(编号=card, 横坐标=cx, 纵坐标=cy))
                     writer.writerow([tid, tid, tid, 0, 22, "U"+tid, "D"+tid, card,
                                      card, 1, ""])
                     plan.append(dict(tid=tid, agv=cars[i].agv, start=start,

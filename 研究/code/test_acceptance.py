@@ -41,7 +41,9 @@ class AcceptanceTests(unittest.TestCase):
         } | self.simulation_fields(r, 3695)
 
     def simulation_fields(self, ref, tasks):
-        return {"work_seconds": ref["dist"], "simulation_windows": [
+        return {"mode": "arrival", "initial_max_ms": 20,
+                "release_events": [dict(time=12, released=tasks, assigned=tasks, first_start=12)],
+                "work_seconds": ref["dist"], "simulation_windows": [
             dict(end=i*600, elapsed_s=21 if i == 1 else 0.1,
                  distance=ref["dist"] if i == 1 else 0,
                  work_seconds=ref["dist"] if i == 1 else 0,
@@ -93,7 +95,14 @@ class AcceptanceTests(unittest.TestCase):
         verdict = acceptance.evaluate_metrics("M10_3000", self.good())
         self.assertEqual(verdict["status"], "pass", verdict)
         self.assertTrue(verdict["recommended"])
-        self.assertEqual(verdict["official_step_definition"], "pending_confirmation")
+        self.assertEqual(verdict["official_step_definition"], "single_agv_decision_faq9.3")
+
+    def test_offline_or_legacy_cannot_be_recommended(self):
+        m = self.good()
+        del m["mode"]
+        self.assert_not_recommended(m, "unverified")
+        m["mode"] = "offline-research"
+        self.assert_not_recommended(m, "fail")
 
     def test_missing_metrics_is_unverified_not_pass(self):
         verdict = acceptance.evaluate_metrics("M10_3000", None)
@@ -153,7 +162,7 @@ class AcceptanceTests(unittest.TestCase):
     def test_failed_verification_and_conflicts_are_failures(self):
         for field, value in (("verification_state", "failed"),
                              ("cell_conflicts", 1), ("late", 1),
-                             ("served", 3694), ("solve_s", 120.1)):
+                             ("served", 3694), ("solve_s", -1), ("initial_max_ms", 100.1)):
             with self.subTest(field=field):
                 m = self.good()
                 m[field] = value

@@ -41,6 +41,8 @@ def check_run(m, profile):
           and not m.get("limit") and not m.get("research_partial_dataset"),
           label + " 数据不完整")
     check(profile["overrides"] == m["planner_overrides"], label + " 参数不匹配")
+    if profile["overrides"].get("parking") == "map":
+        check(m.get("mode") == "arrival", label + " 缺少到达调度证据")
     check(profile["data_sha256"] == m["dataset"]["sha256"], label + " 输入不匹配")
     check(m["energy_checked"] and m["charge_compliance"] == "passed"
           and not any(m[k] for k in ("cell_conflicts", "edge_conflicts", "late",
@@ -78,7 +80,8 @@ def audit_runs(run, profiles, hashes):
             "simulation_windows", "verification_state", "energy_checked",
             "charge_compliance", "cell_conflicts", "edge_conflicts", "errors",
             "attempt_p95_ms", "attempt_p99_ms", "task_round_step_max_ms",
-            "min_soc_pct", "charge_seconds", "fail_reasons")}))
+            "min_soc_pct", "charge_seconds", "fail_reasons")},
+            **{k: m[k] for k in ("mode", "initial_max_ms", "release_events") if k in m}))
     return rows, evidence
 
 
@@ -128,6 +131,7 @@ def check_minimum(profiles, bounds):
 
 def replay(selection=False):
     from verifier import verify
+    from charge_audit import audit_paths
     res = report_dir(selection)
     table = res / ("推荐实测.csv" if selection else "全档实测.csv")
     with table.open(encoding="utf-8-sig", newline="") as f:
@@ -146,10 +150,38 @@ def replay(selection=False):
             check(sha256_file(path) == row[kind+"_sha256"], path)
         rep = verify(mp, tp, *paths, fleet_path=fp, fleet_n=n, expected_case=case)
         check(not rep["errors"] and rep["energy_checked"], rep["errors"])
+        if selection == "到达调度":
+            charge = audit_paths(str(paths[1]), mp, fleet_csv=fp,
+                                 plan_csv=str(paths[0]), horizon=4800)
+            check(charge["passed"], charge["errors"])
         for field in ("tasks", "served", "window", "distance", "work_seconds",
                       "last_finish", "late", "max_single_cage", "backlog_final"):
             check(rep[field] == float(row[field]), f"{case} {field}")
         print(tag, "OK", rep["served"], rep["window"], flush=True)
+    if selection == "到达调度":
+        check_mixed(RES / "结果/充电专项")
+
+
+def check_mixed(folder):
+    from verifier import verify
+    from charge_audit import audit_paths
+    source = RES / "赛题1.3配套材料"
+    mp, src = source / "赛题二_地图.json", source / "充电专项"
+    fp, tp = folder / "fleet.csv", folder / "tasks.csv"
+    plan, paths = folder / "plan.csv", folder / "paths.csv"
+    metrics = read_json(folder / "metrics.json")
+    check(metrics["passed"], "混合电量专项未通过")
+    for f in (mp, src / "站点与等候区.csv", src / "车辆初态.csv", src / "专项搬运任务.csv",
+              plan, paths, fp, tp):
+        check(sha256_file(f) == metrics["sha256"][f.name], f)
+    rep = verify(mp, tp, plan, paths, horizon=3600, warm=0, win_end=3600,
+                 fleet_path=fp, fleet_n=metrics["agv"])
+    check(not rep["errors"] and rep["energy_checked"] and rep["served"] == metrics["tasks"]
+          and not rep["late"], rep["errors"])
+    audit = audit_paths(str(paths), str(mp), str(src / "站点与等候区.csv"), str(fp),
+                        str(plan), horizon=3600, target_fleet_csv=str(src / "车辆初态.csv"))
+    check(audit["passed"], audit["errors"])
+    print("混合电量 OK", rep["served"], rep["charge_seconds"])
 
 
 def main():
@@ -158,8 +190,9 @@ def main():
     ap.add_argument("--zip", type=Path)
     ap.add_argument("--replay", action="store_true")
     ap.add_argument("--selection", nargs="?", const="调度优化",
-                    choices=("调度优化", "峰时配车"), help="选择五例推荐档版本")
-    ap.add_argument("--repeat-run", type=Path, help="峰时配车三图复跑结果目录")
+                    choices=("调度优化", "峰时配车", "到达调度"), help="选择五例推荐档版本")
+    ap.add_argument("--repeat-run", type=Path, help="独立复跑结果目录")
+    ap.add_argument("--mixed-run", type=Path, help="混合电量专项结果目录")
     args = ap.parse_args()
     if args.replay:
         return replay(args.selection)
@@ -168,9 +201,24 @@ def main():
     res = report_dir(args.selection)
     prefix = "推荐" if args.selection else "全档"
     profiles = read_json(res / f"{prefix}参数.json")
+    if args.selection == "到达调度":
+        from arrival import DEFAULTS
+        check(all(p["overrides"] == DEFAULTS for p in profiles), "到达调度必须统一默认策略")
     hashes = {}
     chosen, files, evidence = collect(args.run, profiles, bool(args.selection), hashes)
     generated = {f"{prefix}实测.csv": (args.run / "summary.csv").read_bytes()}
+    if args.selection == "到达调度":
+        if args.zip and (not args.mixed_run or not args.repeat_run):
+            ap.error("打包到达调度需提供 --mixed-run 和 --repeat-run")
+        if args.repeat_run:
+            rows, _ = audit_runs(args.repeat_run, profiles, hashes)
+            check(all(r["status"] == "pass" for r in rows), "复跑未全部通过")
+            generated["复跑实测.csv"] = (args.repeat_run / "summary.csv").read_bytes()
+        if args.mixed_run:
+            check_mixed(args.mixed_run)
+            generated["混合电量.json"] = (args.mixed_run / "metrics.json").read_bytes()
+            for name in ("tasks.csv", "fleet.csv", "plan.csv", "paths.csv", "metrics.json"):
+                files["研究/结果/充电专项/" + name] = args.mixed_run / name
     if args.selection == "峰时配车":
         from fleet_bound import compute
         if not args.repeat_run:

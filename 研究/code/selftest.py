@@ -13,7 +13,7 @@ import tempfile
 from core import Car, Grid
 from charging import ChargingBay
 from data_io import Scene, Task
-from planner import Planner
+from arrival import ArrivalPlanner, event_source
 from run_real import write_paths, write_plan
 
 try:
@@ -31,7 +31,7 @@ def build():
           "充电功率(千瓦)": 8, "低电量触发(%)": 20}
     sc = Scene(
         name="TINY", nx=12, ny=8,
-        blocked=[(4, 2), (4, 5), (7, 3)],
+        blocked=[(4, 2), (4, 5), (7, 3), (11, 1), (11, 6)],
         upoints={"U001": (1, 1), "U002": (1, 6)},
         dpoints={"D001": (10, 1), "D002": (10, 6)},
         cards={"C001": (11, 1), "C002": (11, 6)},
@@ -62,9 +62,12 @@ def main():
     grid = Grid(sc.nx, sc.ny, sc.blocked)
     cars = [Car(i, sc.agv_id[i], sc.kinds[i], sc.headings[i], sc.starts[i],
                 int(round(4.0 * 3600 * sc.soc0[i]))) for i in range(3)]
-    pl = Planner(sc, grid, cars, tasks, horizon=600, log=lambda *a: None)
+    pl = ArrivalPlanner(sc, grid, cars, horizon=600, log=lambda *a: None)
     pl.prepare()
-    done = pl.dispatch()
+    advance = event_source(tasks, pl)
+    for t in range(601):
+        advance(t)
+    done = len(pl.plan_rows)
     print(f"调度完成 {done}/{len(tasks)}，失败原因 {pl.fail_reasons or '无'}")
     if done != len(tasks):
         return 1

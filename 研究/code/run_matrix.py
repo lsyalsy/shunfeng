@@ -30,27 +30,16 @@ from data_io import (OFFICIAL_FLEET_SIZES, dataset_identity, find_base,
                      parse_case_tag, resolve_paths, validate_case_tag)  # noqa: E402
 from run_real import planner_overrides  # noqa: E402
 from acceptance import REFERENCE, evaluate_metrics  # noqa: E402
+from arrival import DEFAULTS
 PY = sys.executable
 
 CASES = [("M10", "3000"), ("M10", "4500"), ("M10", "6000"),
          ("M05", "4500"), ("M20", "4500")]
 OFFICIAL_NS = [100, 200, 300, 400, 500]
 
-# 任意整数车辆研究结果，不属于官方测试档位。
-FLEET_RESEARCH_SMALL = [
-    ("M10", "3000", 153, {"tail_guard": 50, "window_boost": 60}),
-    ("M10", "4500", 225, {"tail_guard": 50, "window_boost": 60, "home_bonus": 20}),
-    ("M10", "6000", 335, {"tail_guard": 50, "window_boost": 60}),
-    ("M05", "4500", 220, {"tail_guard": 50, "window_boost": 60, "home_bonus": 20}),
-    ("M20", "4500", 261, {"tail_guard": 50, "window_boost": 60}),
-]
-FLEET_RESEARCH_SAFE = [
-    ("M10", "3000", 160, {}),
-    ("M10", "4500", 227, {"tail_guard": 50, "window_boost": 60}),
-    ("M10", "6000", 340, {"tail_extra": 2}),
-    ("M05", "4500", 221, {"tail_guard": 50, "window_boost": 60}),
-    ("M20", "4500", 263, {"tail_guard": 50, "window_boost": 60}),
-]
+# 研究组保留旧实验的车辆数以便比较，所有场景复用同一套在线参数。
+FLEET_RESEARCH_SMALL = [(*case, n, {}) for case, n in zip(CASES, (153, 225, 335, 220, 261))]
+FLEET_RESEARCH_SAFE = [(*case, n, {}) for case, n in zip(CASES, (160, 227, 340, 221, 263))]
 
 BASE = {tuple(case.split("_")): ref for case, ref in REFERENCE.items()}
 
@@ -159,6 +148,8 @@ def identity_ok(mp, case, n, overrides, d, legacy_allowed=False,
         want = planner_overrides([f"{k}={v}" for k, v in planner_args.items()])
     except (SystemExit, ValueError, TypeError):
         return False
+    if d.get("mode") == "arrival":
+        want = DEFAULTS | want
     return d.get("planner_overrides") == want
 
 

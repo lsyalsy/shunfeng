@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -95,13 +96,18 @@ def _wait_cells(objects) -> list[Coord]:
 
 
 def load_map(path: str) -> Scene:
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:
         m = json.load(f)
     from charging import load_charging_bays
-    return Scene(
+    for key in ("上料点", "下料点", "发运卡位"):
+        ids = [item["编号"] for item in m[key]]
+        if len(set(ids)) != len(ids) or any(not str(i).strip() for i in ids):
+            raise ValueError(f"{key}编号重复或为空")
+    scene = Scene(
         name=str(m.get("地图编号", os.path.splitext(os.path.basename(path))[0])),
         nx=int(m["列数"]), ny=int(m["行数"]),
-        blocked=[(int(p[0]), int(p[1])) for p in m["障碍物坐标"]],
+        blocked=sorted({(int(p[0]), int(p[1])) for p in m["障碍物坐标"]}
+                       | {_cell(o) for o in m["发运卡位"]}),
         upoints={o["编号"]: _cell(o) for o in m["上料点"]},
         dpoints={o["编号"]: _cell(o) for o in m["下料点"]},
         cards={o["编号"]: _cell(o) for o in m["发运卡位"]},
@@ -110,6 +116,15 @@ def load_map(path: str) -> Scene:
         params=m["运行参数"],
         charge_bays=load_charging_bays(path),
     )
+    # 在构造网格、索引距离场之前拦截越界点，防止负索引落到另一侧。
+    endpoints = set(scene.upoints.values()) | set(scene.dpoints.values())
+    service = endpoints | set(scene.chargers) | set(scene.waits)
+    if any(not (0 <= x < scene.nx and 0 <= y < scene.ny)
+           for x, y in service.union(scene.blocked)):
+        raise ValueError("地图坐标越界")
+    if service.intersection(scene.blocked):
+        raise ValueError("作业、充电或等候点与障碍/发运卡位重合")
+    return scene
 
 
 def select_fleet_rows(path: str, max_n: int | None = None,
@@ -121,10 +136,22 @@ def select_fleet_rows(path: str, max_n: int | None = None,
     """
     with open(path, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
+    if max_n is not None and max_n <= 0:
+        raise ValueError("车数必须为正")
     if max_n:
         rows = rows[:max_n]
         if fleet_kind == "omni_first":
             rows = sorted(rows, key=lambda r: 0 if r["车型"].strip() == "全向" else 1)
+    seen = set()
+    for r in rows:
+        vid = (r.get("AGV编号") or "").strip()
+        if not vid or vid in seen or vid != r["AGV编号"]:
+            raise ValueError(f"AGV编号非法或重复：{vid!r}")
+        seen.add(vid)
+        if (r.get("车型") or "").strip() not in KIND_MAP:
+            raise ValueError(f"{vid} 未知车型")
+        if (r.get("初始朝向") or "").strip().upper() not in HEAD_MAP:
+            raise ValueError(f"{vid} 未知初始朝向")
     if fleet_kind == "all_omni":
         for r in rows:
             r["车型"] = "全向"
@@ -200,9 +227,16 @@ def load_fleet(scene: Scene, path: str, max_n: int | None = None,
     rows = select_fleet_rows(path, max_n, fleet_kind)
     scene.agv_id = [r["AGV编号"] for r in rows]
     scene.starts = [(int(r["横坐标"]), int(r["纵坐标"])) for r in rows]
-    scene.kinds = [KIND_MAP.get(r["车型"].strip(), "omni") for r in rows]
-    scene.headings = [HEAD_MAP.get(r["初始朝向"].strip().upper(), 0) for r in rows]
+    scene.kinds = [KIND_MAP[r["车型"].strip()] for r in rows]
+    scene.headings = [HEAD_MAP[r["初始朝向"].strip().upper()] for r in rows]
+    banned = set(scene.blocked)
+    if len(set(scene.starts)) != len(rows) or any(
+            not (0 <= x < scene.nx and 0 <= y < scene.ny) or (x, y) in banned
+            for x, y in scene.starts):
+        raise ValueError("车辆初始位置重叠、越界或占用障碍/发运卡位")
     scene.soc0 = [float(r["初始电量百分比"]) / 100.0 for r in rows]
+    if any(not 0 <= s <= 1 for s in scene.soc0):
+        raise ValueError("车辆初始电量百分比非法")
     if not rows:
         raise ValueError(f"车队文件没有可用车辆：{path}（请求 N={max_n}）")
     if max_n and len(rows) < max_n:
@@ -219,6 +253,7 @@ def load_tasks(scene: Scene, path: str, limit: int | None = None,
     """
     out: list[Task] = []
     skipped = []
+    seen = set()
     with open(path, encoding="utf-8-sig", newline="") as f:
         for line_no, r in enumerate(csv.DictReader(f), 2):
             try:
@@ -234,14 +269,20 @@ def load_tasks(scene: Scene, path: str, limit: int | None = None,
             try:
                 arrive = float(r["到达时刻(秒)"])
                 depart = float(r["发车时刻(秒)"])
-                if arrive < 0 or depart < arrive:
+                tid = (r.get("任务编号") or "").strip()
+                if not tid or tid != r["任务编号"] or tid in seen:
+                    raise ValueError("任务编号为空、重复或含首尾空格")
+                latest = (r.get("最晚完成时刻(秒)") or "").strip()
+                if latest and (not math.isfinite(float(latest)) or float(latest) < arrive):
+                    raise ValueError("最晚完成时刻非法")
+                if not (math.isfinite(arrive) and math.isfinite(depart) and 0 <= arrive <= depart):
                     raise ValueError("到达/发车时刻非法")
             except (KeyError, TypeError, ValueError) as exc:
                 if strict:
                     raise ValueError(f"任务文件第 {line_no} 行时刻非法：{exc}") from exc
                 skipped.append(line_no)
                 continue
-            latest = (r.get("最晚完成时刻(秒)") or "").strip()
+            seen.add(tid)
             task = Task(
                 tid=r["任务编号"],
                 arrive=arrive,

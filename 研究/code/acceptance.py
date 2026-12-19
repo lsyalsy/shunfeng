@@ -7,9 +7,7 @@
 - timeout/error：运行状态本身，不得被当成 pass。
 - unverified：缺少必要证据，不能据此宣称通过；历史结果常见。
 
-官方“单步决策”定义尚未确认。本模块的 strict_performance=True 使用
-step_max_ms 与 attempt_max_ms 均 <=100ms 的内部加严目标，绝不表示赛务
-已经确认该计时口径。
+FAQ 9.3 约束单车单次决策。另对整单候选搜索累计耗时设内部加严门槛。
 """
 from __future__ import annotations
 
@@ -72,8 +70,28 @@ def valid_elapsed(value, limit):
             and 0 <= value <= limit)
 
 
+def releases_ok(m):
+    events = m.get("release_events")
+    if not isinstance(events, list) or not events:
+        return False
+    previous = -1
+    total = done = 0
+    for e in events:
+        if not isinstance(e, dict):
+            return False
+        t, n, k, start = (e.get(key) for key in ("time", "released", "assigned", "first_start"))
+        if not (all(type(x) is int for x in (t, n, k)) and previous < t <= 4800
+                and n > 0 and 0 <= k <= n and "first_start" in e
+                and (type(start) is int and t <= start <= 4800 if k else start is None)):
+            return False
+        previous = t
+        total += n
+        done += k
+    return total == m.get("tasks") and done == m.get("served")
+
+
 def windows_ok(metrics):
-    """只接受完整的 8 段实测时间，首段必须包含全量求解。"""
+    """任意连续 600 秒均被相邻两段覆盖，以相邻段耗时之和保守判定。"""
     windows = metrics["simulation_windows"]
     if not isinstance(windows, list) or len(windows) != 8:
         return False
@@ -81,7 +99,10 @@ def windows_ok(metrics):
         if (not isinstance(w, dict) or w.get("end") != i * 600
                 or not valid_elapsed(w.get("elapsed_s"), 120) or w["elapsed_s"] == 0):
             return False
-    if not valid_elapsed(metrics.get("solve_s"), windows[0]["elapsed_s"]):
+    if metrics.get("mode") == "arrival":
+        if any(a["elapsed_s"] + b["elapsed_s"] > 120 for a, b in zip(windows, windows[1:])):
+            return False
+    elif not valid_elapsed(metrics.get("solve_s"), windows[0]["elapsed_s"]):
         return False
     for field in ("served", "distance", "work_seconds"):
         if (any(type(w.get(field)) is not int or w[field] < 0 for w in windows)
@@ -137,6 +158,10 @@ def evaluate_metrics(case: str, metrics: dict | None, *,
     run_status 为 timeout/error/stopped 时优先保留该运行状态。failures 是
     已证实不满足；missing 是证据缺口。只有两者皆空才是 pass。
     """
+    if case not in REFERENCE:
+        return {"status": "unverified", "missing": ["reference_case"],
+                "failures": [], "recommended": False, "reference": "unverified",
+                "transport": "unverified", "timing": "unverified"}
     ref = REFERENCE[case]
     failures: list[str] = []
     missing: list[str] = []
@@ -187,8 +212,17 @@ def evaluate_metrics(case: str, metrics: dict | None, *,
     solve_s = metrics.get("solve_s")
     if solve_s is None:
         missing.append("solve_s")
-    elif not valid_elapsed(solve_s, 120):
+    elif not valid_elapsed(solve_s, math.inf if metrics.get("mode") == "arrival" else 120):
         failures.append("solve_s")
+    if metrics.get("mode") == "arrival":
+        if not releases_ok(metrics):
+            failures.append("release_events")
+        if strict_performance and not valid_elapsed(metrics.get("initial_max_ms"), 100):
+            failures.append("initial_max_ms")
+    elif metrics.get("mode") == "offline-research":
+        failures.append("offline_research")
+    elif strict_performance:
+        missing.append("arrival_mode")
     if strict_performance:
         for field in ("step_max_ms", "attempt_max_ms", "task_step_total_max_ms"):
             value = metrics.get(field)
@@ -229,16 +263,17 @@ def evaluate_metrics(case: str, metrics: dict | None, *,
     # 避免用参照最长时效代替任务本身的截止，或把旧 solve_s 当成仿真证据。
     transport = (set(NUMERIC_CHECKS) - REFERENCE_ONLY) | {
         "verification", "verification_state", "energy_checked", "partial_dataset",
-        "charge_compliance", "plan_sha256", "paths_sha256"}
+        "charge_compliance", "plan_sha256", "paths_sha256", "release_events", "offline_research",
+        "arrival_mode"}
     return {"status": status, "failures": sorted(set(failures)),
             "missing": sorted(set(missing)),
             "recommended": status == "pass" and strict_performance and require_charge,
             "transport": layer_status(failures, missing, transport),
             "reference": layer_status(failures, missing, REFERENCE_ONLY | {"window"}),
-            "timing": (layer_status(failures, missing, TIMING | {"solve_s"})
+            "timing": (layer_status(failures, missing, TIMING | {"solve_s", "initial_max_ms"})
                        if strict_performance else "unverified"),
             "strict_performance": strict_performance,
-            "official_step_definition": "pending_confirmation"}
+            "official_step_definition": "single_agv_decision_faq9.3"}
 
 
 def load_json(path: Path) -> dict | None:

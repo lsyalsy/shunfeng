@@ -117,8 +117,8 @@ def _expand_paths(records, nx, ny, horizon, overrun):
 def verify(map_path, task_path, plan_path, path_path, horizon=4800,
            warm=600, win_end=4200, limit=None, fleet_path=None,
            fleet_kind="original", fleet_n=None, expected_case=None,
-           strict_tasks=True):
-    with open(map_path, encoding="utf-8") as f:
+           strict_tasks=True, require_release=True):
+    with open(map_path, encoding="utf-8-sig") as f:
         mp = json.load(f)
     nx, ny = int(mp["列数"]), int(mp["行数"])
     rt = mp["运行参数"]
@@ -132,6 +132,8 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                 for o in mp.get("充电位", [])}
     blocked = {(int(p[0]), int(p[1])) for p in mp["障碍物坐标"]}
     nblock = len(blocked)
+    blocked.update((int(p["横坐标"]), int(p["纵坐标"]))
+                   for p in mp.get("发运卡位", []))
     errs = []
 
     def read_with_fields(path):
@@ -296,9 +298,8 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                 errs.append(f"{v} 初始坐标越界 ({x0},{y0})")
                 continue
             expected_cell = x0 * ny + y0
-            expected_head = HEAD_MAP.get(r["初始朝向"].strip().upper(), 0)
-            expected_kind = "diff" if KIND_MAP.get(
-                r["车型"].strip(), "omni") == "diff" else "omni"
+            expected_head = HEAD_MAP[r["初始朝向"].strip().upper()]
+            expected_kind = KIND_MAP[r["车型"].strip()]
             try:
                 soc_pct = float(r["初始电量百分比"])
                 if not math.isfinite(soc_pct) or not 0 <= soc_pct <= 100:
@@ -463,6 +464,8 @@ def verify(map_path, task_path, plan_path, path_path, horizon=4800,
                 bad_pt += 1
             if pk < tk["arrive"]:
                 early += 1
+            if require_release and s < tk["arrive"]:
+                errs.append(f"{tid} 任务到达前开始空驶 {s} < {tk['arrive']}")
             if fn > tk["deadline"]:
                 late += 1
             if fn > T:

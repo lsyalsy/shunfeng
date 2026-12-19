@@ -28,7 +28,7 @@ MAP = {
     "上料点": [{"编号": "U1", "横坐标": 0, "纵坐标": 0}],
     "下料点": [{"编号": "D1", "横坐标": 2, "纵坐标": 0,
                "所属发运卡位": "C1"}],
-    "发运卡位": [{"编号": "C1", "横坐标": 2, "纵坐标": 1}],
+    "发运卡位": [{"编号": "C1", "横坐标": 2, "纵坐标": 2}],
     "充电位": [], "等候格": [],
     "运行参数": {"单笼时限(秒)": 1200, "放笼耗时(秒)": 10,
                "取笼耗时(秒)": {"全向": 16, "差速": 14},
@@ -132,6 +132,16 @@ class VerifierFaultTests(unittest.TestCase):
         self.assertTrue(rep["errors"], "预期校验失败，但 errors 为空")
         self.assertTrue(any(needle in e for e in rep["errors"]),
                         f"未找到 {needle!r}：{rep['errors']}")
+
+    def test_card_is_impassable(self):
+        scene = dict(MAP, 发运卡位=[dict(编号="C1", 横坐标=1, 纵坐标=0)])
+        with open(self.map_p, "w", encoding="utf-8") as f:
+            json.dump(scene, f)
+        self.assert_has_error("穿障碍")
+
+    def test_empty_departure_before_release(self):
+        self.rewrite_task(**{"到达时刻(秒)": "0.5"})
+        self.assert_has_error("任务到达前开始空驶")
 
     def test_valid_sample_passes(self):
         rep = self.run_verify()
@@ -366,7 +376,7 @@ class VerifierFaultTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="sf_real_state_") as d:
             json_path = os.path.join(d, "metrics.json")
             fake_scene = type("Scene", (), dict(
-                name="M10", nx=3, ny=3, blocked=[], starts=[(0, 0)],
+                name="M10", nx=3, ny=3, blocked=[], starts=[(0, 0)], params={},
                 agv_id=["V001"], kinds=["omni"], headings=[0], soc0=[1.0]))()
             fake_grid = type("Grid", (), dict(
                 bfs_time=0, bfs_count=0, astar_count=0, astar_time=0,
@@ -396,7 +406,7 @@ class VerifierFaultTests(unittest.TestCase):
                 cell_conflicts=0, edge_conflicts=0, errors=["synthetic"])
             argv = ["run_real.py", "--map", "M10", "--case", "3000",
                     "--agv", "200", "--limit", "1",
-                    "--tag", fake_args.tag, "--json", json_path]
+                    "--tag", fake_args.tag, "--json", json_path, "--output-dir", d]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(run_real, "find_base", return_value=d), \
                     mock.patch.object(run_real, "resolve_paths",
@@ -409,7 +419,7 @@ class VerifierFaultTests(unittest.TestCase):
                     mock.patch.object(run_real, "load_tasks", return_value=[]), \
                     mock.patch.object(run_real, "Grid", return_value=fake_grid), \
                     mock.patch.object(run_real, "Car", return_value=fake_car), \
-                    mock.patch.object(run_real, "Planner", return_value=fake_pl), \
+                    mock.patch("arrival.ArrivalPlanner", return_value=fake_pl), \
                     mock.patch.object(run_real, "write_plan"), \
                     mock.patch.object(run_real, "write_paths"), \
                     mock.patch.object(run_real, "trajectory_identity",

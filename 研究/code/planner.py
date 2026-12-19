@@ -199,6 +199,7 @@ class Planner:
         self.g = grid
         self.cars = cars
         self.tasks = tasks
+        self.decision_time = 0
         self.rt = scene.params
         self.horizon = horizon
         self.log = log
@@ -737,10 +738,10 @@ class Planner:
         done = 0
         for sid, cars in sorted(by_bay.items()):
             bay = self.sc.charge_bays[sid]
-            for car in sorted(cars, key=lambda c: (
+            for car in self._timed_initial(sorted(cars, key=lambda c: (
                     0 if bay.waits and car.pos == bay.waits[0] else
                     1 if bay.waits and car.pos == bay.waits[-1] else 2,
-                    c.agv)):
+                    c.agv))):
                 if not self.charge_car(car, bay, leave=True):
                     self.charge_blocked.append({
                         "vehicle": car.agv, "station": sid,
@@ -856,6 +857,13 @@ class Planner:
             u = max(need, key=lambda k: need[k])
             need[u] += 1
 
+        acc = {}
+        for t in self.tasks:
+            acc[t.pick] = acc.get(t.pick, 0) + t.drop[0] - t.pick[0]
+        self._place_cars(need, {u: 1 if v >= 0 else -1 for u, v in acc.items()})
+
+    def _place_cars(self, need, side):
+        n = len(self.cars)
         # 车 → 取笼点：按曼哈顿距离贪心匹配
         pairs = []
         for car in self.cars:
@@ -875,14 +883,6 @@ class Planner:
         for car in self.cars:
             if car.home_u is None:
                 car.home_u = max(need, key=lambda k: need[k])
-
-        # 每个取笼点的出货方向：货主要往东发，停车格就放西侧
-        acc: dict = {}
-        for t in self.tasks:
-            a = acc.setdefault(t.pick, [0, 0])
-            a[0] += t.drop[0] - t.pick[0]
-            a[1] += 1
-        side = {u: (1 if v[0] >= 0 else -1) for u, v in acc.items()}
 
         starts = {c.pos for c in self.cars}
         # 停车格半径随车数自适应：车越多停车带越密，密到一定程度车就回不到
@@ -1001,6 +1001,13 @@ class Planner:
         return horizon + 1
 
     # ---------------------------------------------------------------- 初始归位
+    def _timed_initial(self, cars):
+        for car in cars:
+            start = time.perf_counter()
+            yield car
+            elapsed = (time.perf_counter() - start) * 1000
+            self.initial_max_ms = max(getattr(self, "initial_max_ms", 0), elapsed)
+
     def _reposition(self):
         """t=0 时每台车从官方初态格开到自己的停车格。"""
         for car in self.cars:
@@ -1011,7 +1018,7 @@ class Planner:
         park = frozenset(self.parking)
         moved = 0
         done = []
-        for car in self.cars:
+        for car in self._timed_initial(self.cars):
             if car.pos == car.home:
                 car.t = 0
                 continue
@@ -1968,12 +1975,13 @@ class Planner:
             # 可行性 late 必须使用乐观下界：差速车首向可能已对准路径，
             # 固定加 4 秒会误删本可按时完成的车。原 fin 同时承担默认
             # 排序启发式，保留旧的 4 秒估计以避免无关的顺序扰动。
-            safe_arr = max(car.t + dd, tu[ps])
+            available = max(car.t, self.decision_time)
+            safe_arr = max(available + dd, tu[ps])
             if safe_arr > self.horizon:
                 continue          # 取笼开始就已超出仿真时长，必然无法完成
             safe_fin = safe_arr + ps + loaded + ds
             late = safe_fin > task.deadline
-            sort_arr = max(car.t + dd + (0 if car.kind == "omni" else 4),
+            sort_arr = max(available + dd + (0 if car.kind == "omni" else 4),
                            tu[ps])
             fin = sort_arr + ps + loaded + ds
             conservative_late = fin > task.deadline
@@ -2101,7 +2109,7 @@ class Planner:
                 # 全局随机状态，也不改变可行性和 deadline 判定。
                 import hashlib
                 digest = hashlib.blake2b(
-                    f"{self.restart_seed}:{task.tid}:{car.i}".encode("ascii"),
+                    f"{self.restart_seed}:{task.tid}:{car.i}".encode("utf-8"),
                     digest_size=4).digest()
                 effective_fin += int.from_bytes(digest, "little") % (
                     self.restart_jitter + 1)
@@ -2177,7 +2185,7 @@ class Planner:
                     continue
                 k = min(self.candidate_diversify_after, len(group))
                 head, tail = group[:k], group[k:]
-                salt = f"{task.tid}:{self.restart_seed}".encode("ascii")
+                salt = f"{task.tid}:{self.restart_seed}".encode("utf-8")
                 tail.sort(key=lambda z: (late_flag, hashlib.blake2b(
                     salt + b":" + str(z[4].i).encode("ascii"),
                     digest_size=8).digest()))
@@ -2231,6 +2239,12 @@ class Planner:
             wait_empty = max(wait_empty, self.tail_wait_empty)
         if (self.energy_guard and self.sc.charge_bays
                 and car.soc < self._reserve_ws):
+            if car.t < self.decision_time:
+                # 等待期间停车位一直保留，不能因本批派单把回充写到过去。
+                idle = [(t, car.pos, "wait", car.head)
+                        for t in range(car.t + 1, self.decision_time + 1)]
+                self.commit(car, idle, prev=(car.t, car.pos), me=car.i)
+                car.t = self.decision_time
             if not self._recharge_before_dispatch(car):
                 return self._fail("低电回充失败，拒绝派单")
         # 与稳定版一致：空驶/载货的时空搜索以本单截止为界；回程前再放宽
@@ -2272,8 +2286,7 @@ class Planner:
             earliest_u = max(int(task.arrive), car.t + d)
             t_tgt = self._free_window(U, earliest_u, ps, car.i)
         t_dep = t_tgt - d - self._path_turn(path, shead, kind)
-        if t_dep < car.t:
-            t_dep = car.t
+        t_dep = max(t_dep, car.t, self.decision_time)
         r = None
         _ts = time.perf_counter()
         for _ in range(6):
@@ -2829,7 +2842,7 @@ class Planner:
         self.unserved = unscheduled
         return done
 
-    def _dispatch_once(self):
+    def _dispatch_once(self, *, incremental=False):
         """截止期驱动的多轮修复；默认绝不提交超时方案。
 
         第一轮按“优先级 + 最晚必须开始 + 到达”排单。失败任务在后续轮次
@@ -2843,11 +2856,12 @@ class Planner:
         self._task_attempt_cursor.clear()
         self._task_attempted_ids.clear()
         self._task_attempt_counts.clear()
-        self.task_step_ms.clear()
-        self.task_attempt_ms.clear()
-        self.task_candidate_ms.clear()
-        self.task_step_counts.clear()
-        self.task_round_step_ms.clear()
+        if not incremental:
+            self.task_step_ms.clear()
+            self.task_attempt_ms.clear()
+            self.task_candidate_ms.clear()
+            self.task_step_counts.clear()
+            self.task_round_step_ms.clear()
         self._sipp_task_spent.clear()
         self._recent_route_failures.clear()
         self._route_success_at.clear()

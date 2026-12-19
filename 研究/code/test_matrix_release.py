@@ -70,6 +70,8 @@ class JudgeVerificationTests(unittest.TestCase):
         return dict(window=r["window"], backlog_begin=r["b0"],
                     backlog_end=r["b1"], backlog_final=0,
                     served=3695, tasks=3695, late=0,
+                    mode="arrival", initial_max_ms=20,
+                    release_events=[dict(time=60, released=3695, assigned=3695, first_start=60)],
                     max_single_cage=r["single"], last_finish=r["last"],
                     distance=r["dist"], cell_conflicts=0,
                     edge_conflicts=0, errors=[],
@@ -110,6 +112,9 @@ class MatrixIsolationTests(unittest.TestCase):
         self.assertEqual(home10, run_matrix.fingerprint({"home_bonus": 10}))
 
     def test_dataset_hash_changes_custom_fingerprint(self):
+        online = dict(mode="arrival", planner_overrides=dict(run_matrix.DEFAULTS))
+        self.assertTrue(run_matrix.identity_ok("M10", "3000", 200, {}, online))
+        self.assertFalse(run_matrix.identity_ok("M10", "3000", 200, {"cycle_weight": 7}, online))
         a = run_matrix.fingerprint({}, "a" * 64)
         b = run_matrix.fingerprint({}, "b" * 64)
         self.assertNotEqual(a, b)

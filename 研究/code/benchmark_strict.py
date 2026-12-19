@@ -39,7 +39,7 @@ def summarize(metrics, hashes):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="必须是新目录")
-    parser.add_argument("--profiles", type=Path, default=RES / "复核/参数.json")
+    parser.add_argument("--profiles", type=Path, default=RES / "复核/到达调度/推荐参数.json")
     args = parser.parse_args()
     out = args.output.resolve()
     profiles = json.loads(args.profiles.read_text(encoding="utf-8-sig"))
@@ -61,7 +61,7 @@ def main():
             with dest.with_suffix(".log").open("w", encoding="utf-8") as log:
                 proc = subprocess.run(cmd, cwd=HERE, env=env, stdout=log,
                                       stderr=subprocess.STDOUT)
-            if proc.returncode not in (0, 2) or not dest.exists():
+            if proc.returncode not in (0, 2, 4) or not dest.exists():
                 raise RuntimeError(f"求解未完成，见 {dest.with_suffix('.log')}")
             metrics = json.loads(dest.read_text(encoding="utf-8"))
             if metrics["dataset"]["sha256"] != profile["data_sha256"]:

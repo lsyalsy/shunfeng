@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import csv
 import hashlib
 import math
@@ -97,8 +98,8 @@ def percentile(samples, p):
     return sorted(samples)[math.ceil(len(samples) * p / 100) - 1]
 
 
-def simulate_windows(cars, horizon, started):
-    """全量离线调度后逐秒推进车辆，首窗含读入、预处理与全部派单时间。
+def simulate_windows(cars, horizon, started, advance=None):
+    """逐秒推进车辆。在线模式在对应秒才派发批次。
 
     t=0 是初态；每 600 秒记录行驶、作业和放笼完成数。独立 CSV 校验另计。
     不将离线回放解释为逐秒在线调度耗时。
@@ -110,19 +111,23 @@ def simulate_windows(cars, horizon, started):
     indices = [0] * len(cars)
     windows = []
     prev = started
+    if advance is not None:
+        advance(0)
     for begin in range(0, horizon, 600):
         distance = work = completed = 0
         for t in range(begin + 1, begin + 601):
+            if advance is not None:
+                advance(t)
             for i, car in enumerate(cars):
                 segments = car.segs
                 k = indices[i]
                 if k == len(segments):
                     continue  # 路径已结束，车辆停放在末格
-                if t > segments[k][1]:
+                while k < len(segments) and t > segments[k][1]:
                     k += 1
-                    indices[i] = k
-                    if k == len(segments):
-                        continue
+                indices[i] = k
+                if k == len(segments):
+                    continue
                 start, end, _, action, _ = segments[k]
                 if not start <= t <= end:
                     raise ValueError(f"{car.agv} 仿真轨迹不连续 t={t}")
@@ -143,6 +148,8 @@ def main():
     started = time.perf_counter()
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=None)
+    ap.add_argument("--offline-research", action="store_true",
+                    help="仅历史对照，可能使用未来任务，不能作为正式结果")
     ap.add_argument("--map", default="M10")
     ap.add_argument("--case", default="3000")
     ap.add_argument("--agv", type=int, default=300)
@@ -156,6 +163,7 @@ def main():
     ap.add_argument("--tag", default="",
                     help="标准标签须与地图/强度/N一致；任意 N 用 research-* 后缀")
     ap.add_argument("--json", default=None, help="把指标写成 JSON")
+    ap.add_argument("--target-window", type=int, help="可选，给新数据显式指定计量窗最低完成量")
     ap.add_argument("--output-dir", default=OUT,
                     help="计划/路径输出目录；默认 code/output，算法服务可指定隔离目录")
     ap.add_argument("--no-verify", action="store_true",
@@ -163,10 +171,16 @@ def main():
     ap.add_argument("--set", action="append", default=[],
                     metavar="KEY=VALUE", help="覆盖 Planner 参数，可重复")
     args = ap.parse_args()
+    if args.target_window is not None and args.target_window < 0:
+        ap.error("计量窗目标必须非负")
     verify_failed = False
     verification_state = "passed"
 
     tag = args.tag or f"{args.map}_{args.case}_{args.agv}agv"
+    if args.offline_research and "research-" not in tag:
+        ap.error("离线对照必须显式指定 research- 标签")
+    if not args.tag and not args.limit:
+        tag += "_research-arrival"
     if args.limit and not args.tag:
         tag += f"_research-limit{args.limit}"
     parsed_tag = parse_case_tag(tag)
@@ -223,32 +237,52 @@ def main():
           f"任务 {len(tasks)} 单")
 
     grid = Grid(sc.nx, sc.ny, sc.blocked)
+    capacity = float(sc.params.get("满电容量(千瓦时)", 4.0)) * 3600
     cars = [Car(i, sc.agv_id[i], sc.kinds[i], sc.headings[i],
-                sc.starts[i], int(round(4.0 * 3600 * sc.soc0[i])))
+                sc.starts[i], int(round(capacity * sc.soc0[i])))
             for i in range(len(sc.starts))]
     overrides = planner_overrides(args.set)
     from acceptance import REFERENCE
     ref = REFERENCE.get(f"{sc.name}_{args.case}")
-    if overrides.get("single_deadline_order") and ref:
+    if args.offline_research and overrides.get("single_deadline_order") and ref:
         overrides.setdefault("single_order_limit", ref["single"])
-    if overrides.get("restart_accept_best"):
+    if args.offline_research and overrides.get("restart_accept_best"):
         # 只提供质量目标，不改变 deadline、候选排除或提交前硬检查。
         if ref:
             overrides.setdefault("quality_last", ref["last"])
             overrides.setdefault("quality_single", ref["single"])
             overrides.setdefault("quality_window", ref["window"])
-    pl = Planner(sc, grid, cars, tasks, horizon=SIM_END, **overrides)
-    pl.prepare()
-    done = pl.dispatch()
-    solve_s = time.perf_counter() - t_all
-    windows = simulate_windows(cars, SIM_END, started)
+    if args.offline_research:
+        pl = Planner(sc, grid, cars, tasks, horizon=SIM_END, **overrides)
+        pl.prepare()
+        done = pl.dispatch()
+        solve_s = time.perf_counter() - t_all
+        windows = simulate_windows(cars, SIM_END, started)
+    else:
+        from arrival import ArrivalPlanner, DEFAULTS, event_source
+        overrides = DEFAULTS | overrides
+        pl = ArrivalPlanner(sc, grid, cars, horizon=SIM_END, **overrides)
+        pl.prepare()
+        advance = event_source(tasks, pl)
+        gc.collect()
+        enabled = gc.isenabled()
+        gc.disable()
+        try:
+            windows = simulate_windows(cars, SIM_END, time.perf_counter(), advance)
+        finally:
+            if enabled:
+                gc.enable()
+        done = len(pl.plan_rows)
+        solve_s = time.perf_counter() - t_all
     if windows:
-        print(f"离线仿真 600 秒分窗最大耗时（首窗含全量求解）"
+        print(f"仿真 600 秒分窗最大耗时"
               f" {max(w['elapsed_s'] for w in windows):.3f} s")
     t_export = time.perf_counter()
 
     output_dir = os.path.abspath(args.output_dir)
     os.makedirs(output_dir, exist_ok=True)
+    if not args.json:
+        args.json = os.path.join(output_dir, f"metrics_{tag}.json")
     plan_csv = os.path.join(output_dir, f"plan_{tag}.csv")
     path_csv = os.path.join(output_dir, f"paths_{tag}.csv")
     write_plan(plan_csv, sc.name, args.case, pl.plan_rows)
@@ -381,7 +415,8 @@ def main():
                      warm=WARM, win_end=WIN_END, limit=args.limit,
                      fleet_path=fp, fleet_kind=args.fleet_kind,
                      fleet_n=args.agv,
-                     expected_case=f"{sc.name}_{args.case}")
+                     expected_case=f"{sc.name}_{args.case}",
+                     require_release=not args.offline_research)
         if windows:
             for field in ("distance", "work_seconds", "served"):
                 if sum(w[field] for w in windows) != rep[field]:
@@ -400,6 +435,9 @@ def main():
             single = max((r["finish"] - amap[r["tid"]] for r in pl.plan_rows),
                          default=0)
             out = dict(rep)
+            out.update(mode="offline-research" if args.offline_research else "arrival",
+                       initial_max_ms=getattr(pl, "initial_max_ms", 0),
+                       release_events=getattr(pl, "events", []))
             out.update(dict(
                 map=sc.name, case=args.case, agv=len(cars),
                 omni=n_omni, diff=n_diff, solve_s=solve_s,
@@ -478,6 +516,16 @@ def main():
                 task_trace=pl.task_trace,
                 best_restart_seed=getattr(pl, "best_restart_seed", 0),
                 restart_history=getattr(pl, "restart_history", [])))
+            from acceptance import releases_ok, windows_ok, valid_elapsed
+            checks = dict(trajectory=not rep["errors"], energy=out["energy_checked"],
+                          charging=out["charge_compliance"] == "passed",
+                          release=not args.offline_research and releases_ok(out),
+                          timing=windows_ok(out) and all(valid_elapsed(out[k], 100)
+                                 for k in ("initial_max_ms", "step_max_ms", "attempt_max_ms",
+                                           "task_step_total_max_ms")))
+            if args.target_window is not None:
+                checks["window"] = rep["window"] >= args.target_window
+            out.update(target_window=args.target_window, checks=checks)
             with open(args.json, "w", encoding="utf-8") as f:
                 json.dump(out, f, ensure_ascii=False, indent=1)
         print("—— 独立逐秒校验结果（只读导出文件）——")
@@ -529,6 +577,9 @@ def main():
         return 2
     if verification_state != "passed":
         return 3
+    if not all(checks.values()):
+        print("未通过检查", [k for k, v in checks.items() if not v])
+        return 4
     return 0
 
 
