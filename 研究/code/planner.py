@@ -144,7 +144,9 @@ class Planner:
                  resume_urgency_boost: int = 0,
                  reserve_next_urgent: bool = False,
                  reserve_urgent_slack: float = 300.0,
-                 reserve_horizon: float = 180.0):
+                 reserve_horizon: float = 180.0,
+                 cycle_weight: float = 0.0,
+                 long_home_distance: int = 0):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -224,6 +226,9 @@ class Planner:
         # 官方 deadline、候选集合或已提交轨迹。
         self.resume_urgency_boost = max(0, int(resume_urgency_boost))
         self.reserve_next_urgent = bool(reserve_next_urgent)
+        self.cycle_weight = max(0.0, cycle_weight)
+        self.long_home_distance = max(0, long_home_distance)
+        self._long_homes = set()
         self.reserve_urgent_slack = max(0.0, float(reserve_urgent_slack))
         self.reserve_horizon = max(0.0, float(reserve_horizon))
         self.slice_after_attempts = max(0, int(slice_after_attempts))
@@ -453,6 +458,11 @@ class Planner:
         t0 = time.perf_counter()
         for c in set(t.pick for t in self.tasks):
             self.fU[c] = self.g.field(c)
+        if self.long_home_distance:
+            self._long_homes = set(self.fU)
+            for t in self.tasks:
+                if self.fU[t.pick][t.drop] < self.long_home_distance:
+                    self._long_homes.discard(t.pick)
         for c in set(t.drop for t in self.tasks):
             # 距离场只把“初始确有车辆停放”的车位作为静态障碍。空车位是否
             # 可走由逐秒预约决定，不能把全部规划车位在整个时域永久封死。
@@ -1424,32 +1434,29 @@ class Planner:
         if len(self._empty_failure_cache) > 200000:
             self._empty_failure_cache.clear()
 
-    def _safe_intervals(self, cell: Coord, me: int, horizon: int):
+    def _safe_intervals(self, cell: Coord, me: int, horizon: int, start: int = 0):
         """返回 cell 对 me 开放的连续整数区间 [a,b]（含端点）。
 
         他车 occ 的 1 与 park 的永久占位是阻塞；本车旧预约不阻塞。区间
-        由已有 car_intervals 生成，避免每次扫描数千字节的完整 horizon。
+        仅计算 [start, horizon] 的交集。SIPP 的到达时刻单调递增，
+        已经结束的历史预约无需参与排序、合并和邻居扩展。
         """
         reservation_rev = self.res.revision
         if self._safe_interval_cache_rev != reservation_rev:
             self._safe_interval_cache.clear()
             self._safe_interval_cache_rev = reservation_rev
-        cache_key = (me, cell, horizon)
+        cache_key = (me, cell, start, horizon)
         cached = self._safe_interval_cache.get(cache_key)
         if cached is not None:
             self.safe_interval_cache_hits += 1
             return cached
         blocked = []
         for a, b, other in self.res.interval_index.get(cell, ()):
-            if other != me and b >= 0 and a <= horizon:
-                blocked.append((max(0, a), min(horizon, b)))
+            if b >= start and a <= horizon and other != me:
+                blocked.append((max(start, a), min(horizon, b)))
         p = self.res.park.get(cell)
         if p is not None and p[0] != me and p[1] <= horizon:
-            blocked.append((max(0, p[1]), horizon))
-        if not blocked:
-            free = [(0, horizon)]
-            self._safe_interval_cache[cache_key] = free
-            return free
+            blocked.append((max(start, p[1]), horizon))
         blocked.sort()
         merged = []
         for a, b in blocked:
@@ -1459,7 +1466,7 @@ class Planner:
             else:
                 merged.append((a, b))
         free = []
-        cur = 0
+        cur = start
         for a, b in merged:
             if cur < a:
                 free.append((cur, a - 1))
@@ -1514,7 +1521,7 @@ class Planner:
         def safe(cell):
             out = intervals.get(cell)
             if out is None:
-                out = self._safe_intervals(cell, me, horizon)
+                out = self._safe_intervals(cell, me, horizon, t0)
                 intervals[cell] = out
             return out
 
@@ -1576,23 +1583,19 @@ class Planner:
                 # arr0 是到达邻格的最早时刻，arr0-1 是当前格最后被占用
                 # 的时刻。安全区间包含 ib，所以 arr0-1 == ib 仍可离开；
                 # 例如无转向、t=ib 时可在 ib 出发、ib+1 到达邻格。
-                leave = max(t + 1, ia)
-                arr0 = leave + extra
+                arr0 = t + 1 + extra
                 if arr0 - 1 > ib:
                     # 当前安全区间内无法完成转向/离开；等待到下一区间也
                     # 不能在已阻塞的当前格中进行，因此该方向无解。
                     continue
                 # 在到达格的安全区间内选择最早到达时刻，同时满足对向边。
-                # 可以在当前格安全区间内继续等待，直到 leave 接近 ib。
+                # 区间已按时间升序排列，最早到达超过 ib+1 就不能再等。
                 for na, nb in safe(nxt):
+                    if na > ib + 1:
+                        break
+                    if nb < arr0:
+                        continue
                     arr = max(arr0, na)
-                    if arr > nb or arr > horizon:
-                        continue
-                    # 若 na > arr0，等待发生在当前格。当前格在离开前一时
-                    # 刻 arr-1 仍被占用，因此必须落在同一安全区间内。
-                    dep = arr - extra
-                    if dep < t or arr - 1 > ib:
-                        continue
                     if (nxt, cur, arr - 1) in self.res.edges:
                         # 对向边只在该离开时刻冲突；尝试当前区间内更晚
                         # 的到达时刻，而不是立刻放弃整个安全区间。
@@ -2011,6 +2014,16 @@ class Planner:
             if over_single and single_only:
                 continue
             effective_fin = fin
+            # 全部线路都很长的取笼点，留给空驶和等待的时间少。
+            # 其驻点车辆仍可跨区兜底，但在其他点的同组候选中排在最后。
+            if self._long_homes and car.home_u != U and car.home_u in self._long_homes:
+                effective_fin += 1_000_000
+            if self.cycle_weight:
+                # 将接单空驶和放笼后回位的增量距离纳入排序。沿途停车的
+                # 邻组车可低成本支援，反方向的远车则优先留给后续任务。
+                hx, hy = car.home
+                back = abs(hx - D[0]) + abs(hy - D[1])
+                effective_fin += self.cycle_weight * (dd + back)
             if (self.tail_match_first
                     and task.arrive >= self._tail_reserve_from
                     and self.tail_reserved_u.get(car.i) == U):

@@ -1,0 +1,422 @@
+[
+  {
+    "tag": "M10_6000_300agv_research-strict1",
+    "verification_state": "passed",
+    "charge_compliance": "passed",
+    "energy_checked": true,
+    "min_soc_pct": 68.417,
+    "charge_seconds": 0,
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 21.490359999996144,
+        "distance": 58150,
+        "work_seconds": 72310,
+        "served": 358
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.07829350000247359,
+        "distance": 109124,
+        "work_seconds": 137942,
+        "served": 860
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.07720630001858808,
+        "distance": 124095,
+        "work_seconds": 156451,
+        "served": 1053
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.07440319997840561,
+        "distance": 124152,
+        "work_seconds": 156479,
+        "served": 1037
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.07627180000417866,
+        "distance": 121882,
+        "work_seconds": 153985,
+        "served": 1030
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.07811440000659786,
+        "distance": 123353,
+        "work_seconds": 155840,
+        "served": 1045
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.07676659998833202,
+        "distance": 114055,
+        "work_seconds": 143260,
+        "served": 979
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.03952000002027489,
+        "distance": 44920,
+        "work_seconds": 56744,
+        "served": 333
+      }
+    ],
+    "task_round_step_max_ms": 27.052899997215718
+  },
+  {
+    "tag": "M05_4500_200agv_research-strict2",
+    "verification_state": "passed",
+    "charge_compliance": "passed",
+    "energy_checked": true,
+    "min_soc_pct": 70.083,
+    "charge_seconds": 0,
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 16.38281619999907,
+        "distance": 44737,
+        "work_seconds": 55581,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.08266730001196265,
+        "distance": 72909,
+        "work_seconds": 93807,
+        "served": 675
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.08372110000345856,
+        "distance": 83320,
+        "work_seconds": 105947,
+        "served": 758
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.0828443999926094,
+        "distance": 87192,
+        "work_seconds": 110202,
+        "served": 791
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.08717630000319332,
+        "distance": 85839,
+        "work_seconds": 108876,
+        "served": 781
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.09173399998690002,
+        "distance": 86754,
+        "work_seconds": 109872,
+        "served": 800
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.08620380001957528,
+        "distance": 76941,
+        "work_seconds": 96415,
+        "served": 695
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.053363499988336116,
+        "distance": 37204,
+        "work_seconds": 46122,
+        "served": 338
+      }
+    ],
+    "task_round_step_max_ms": 62.35910000395961
+  },
+  {
+    "tag": "M10_6000_300agv_research-strict3",
+    "verification_state": "passed",
+    "charge_compliance": "passed",
+    "energy_checked": true,
+    "min_soc_pct": 68.417,
+    "charge_seconds": 0,
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 29.90610569997807,
+        "distance": 58150,
+        "work_seconds": 72310,
+        "served": 358
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.1345844000170473,
+        "distance": 109124,
+        "work_seconds": 137942,
+        "served": 860
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.1602679000061471,
+        "distance": 124095,
+        "work_seconds": 156451,
+        "served": 1053
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.15135619998909533,
+        "distance": 124152,
+        "work_seconds": 156479,
+        "served": 1037
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.15331029999651946,
+        "distance": 121882,
+        "work_seconds": 153985,
+        "served": 1030
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.1605007000034675,
+        "distance": 123353,
+        "work_seconds": 155840,
+        "served": 1045
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.13345769999432378,
+        "distance": 114055,
+        "work_seconds": 143260,
+        "served": 979
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.0774290999979712,
+        "distance": 44920,
+        "work_seconds": 56744,
+        "served": 333
+      }
+    ],
+    "task_round_step_max_ms": 48.83799998788163
+  },
+  {
+    "tag": "M05_4500_200agv_research-strict4",
+    "verification_state": "passed",
+    "charge_compliance": "passed",
+    "energy_checked": true,
+    "min_soc_pct": 70.083,
+    "charge_seconds": 0,
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 19.298629600001732,
+        "distance": 44737,
+        "work_seconds": 55581,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.08225429998128675,
+        "distance": 72909,
+        "work_seconds": 93807,
+        "served": 675
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.10164609999628738,
+        "distance": 83320,
+        "work_seconds": 105947,
+        "served": 758
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.09661910001887009,
+        "distance": 87192,
+        "work_seconds": 110202,
+        "served": 791
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.09737509998376481,
+        "distance": 85839,
+        "work_seconds": 108876,
+        "served": 781
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.09809600000153296,
+        "distance": 86754,
+        "work_seconds": 109872,
+        "served": 800
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.10402669999166392,
+        "distance": 76941,
+        "work_seconds": 96415,
+        "served": 695
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.06244390000938438,
+        "distance": 37204,
+        "work_seconds": 46122,
+        "served": 338
+      }
+    ],
+    "task_round_step_max_ms": 71.17609999841079
+  },
+  {
+    "tag": "M20_4500_400agv_research-strict5",
+    "verification_state": "passed",
+    "charge_compliance": "passed",
+    "energy_checked": true,
+    "min_soc_pct": 73.222,
+    "charge_seconds": 0,
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 43.45565839999472,
+        "distance": 51000,
+        "work_seconds": 62642,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.0928841000131797,
+        "distance": 78667,
+        "work_seconds": 102333,
+        "served": 691
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.0930262999900151,
+        "distance": 86132,
+        "work_seconds": 111731,
+        "served": 788
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.09899250001762994,
+        "distance": 88665,
+        "work_seconds": 114341,
+        "served": 811
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.08823519997531548,
+        "distance": 88323,
+        "work_seconds": 114767,
+        "served": 797
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.08578380002290942,
+        "distance": 88755,
+        "work_seconds": 115092,
+        "served": 815
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.06880089998594485,
+        "distance": 63576,
+        "work_seconds": 80561,
+        "served": 599
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.04810929999803193,
+        "distance": 36533,
+        "work_seconds": 45570,
+        "served": 337
+      }
+    ],
+    "task_round_step_max_ms": 71.48489999235608
+  },
+  {
+    "tag": "M20_4500_500agv_research-strict6",
+    "verification_state": "passed",
+    "charge_compliance": "passed",
+    "energy_checked": true,
+    "min_soc_pct": 72.958,
+    "charge_seconds": 0,
+    "cell_conflicts": 0,
+    "edge_conflicts": 0,
+    "errors": [],
+    "simulation_windows": [
+      {
+        "end": 600,
+        "elapsed_s": 48.283623700001044,
+        "distance": 54935,
+        "work_seconds": 67055,
+        "served": 357
+      },
+      {
+        "end": 1200,
+        "elapsed_s": 0.11139470001216978,
+        "distance": 78661,
+        "work_seconds": 102258,
+        "served": 690
+      },
+      {
+        "end": 1800,
+        "elapsed_s": 0.11320140000316314,
+        "distance": 85843,
+        "work_seconds": 111515,
+        "served": 795
+      },
+      {
+        "end": 2400,
+        "elapsed_s": 0.12558969997917302,
+        "distance": 88627,
+        "work_seconds": 114600,
+        "served": 803
+      },
+      {
+        "end": 3000,
+        "elapsed_s": 0.11766040002112277,
+        "distance": 88121,
+        "work_seconds": 114657,
+        "served": 797
+      },
+      {
+        "end": 3600,
+        "elapsed_s": 0.1132930000021588,
+        "distance": 88446,
+        "work_seconds": 114939,
+        "served": 817
+      },
+      {
+        "end": 4200,
+        "elapsed_s": 0.0711066999938339,
+        "distance": 63482,
+        "work_seconds": 80600,
+        "served": 599
+      },
+      {
+        "end": 4800,
+        "elapsed_s": 0.05051070000627078,
+        "distance": 35902,
+        "work_seconds": 44969,
+        "served": 337
+      }
+    ],
+    "task_round_step_max_ms": 46.500800002831966
+  }
+]

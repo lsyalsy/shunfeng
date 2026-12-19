@@ -4,6 +4,17 @@ from bundle_matrix import CASES, OFFICIAL_NS, validate_profiles, check_run
 
 
 class BundleTests(unittest.TestCase):
+    def test_selection_requires_exactly_one_official_fleet_per_case(self):
+        profiles = [dict(case=c, n=200) for c in CASES]
+        validate_profiles(profiles, selection=True)
+        for bad in (profiles[:-1], profiles + profiles[:1],
+                    profiles[:-1] + profiles[:1],
+                    profiles[:-1] + [dict(case=CASES[-1], n=250)]):
+            with self.assertRaises(ValueError):
+                validate_profiles(bad, selection=True)
+        with self.assertRaises(ValueError):
+            validate_profiles(profiles)
+
     def test_duplicate_case_does_not_cover_missing_configuration(self):
         profiles = [dict(case=c, n=n) for c in CASES for n in OFFICIAL_NS]
         validate_profiles(profiles)

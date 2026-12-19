@@ -37,6 +37,18 @@ class SIPPTests(unittest.TestCase):
         own = pl._safe_intervals((1, 0), me=7, horizon=12)
         self.assertEqual(own, [(0, 7)])
 
+    def test_safe_intervals_since_departure_equal_clipped_full_intervals(self):
+        pl, _ = make_planner()
+        cell = (1, 0)
+        pl.res.add([(t, cell) for t in (1, 2, 3, 6, 9)], me=7)
+        pl.res.add([(t, cell) for t in (4, 7)], me=0)
+        pl.res.set_park(cell, 8, 10)
+        for me in (0, 7, 8, 9):
+            full = pl._safe_intervals(cell, me, 12)
+            for start in range(14):
+                expected = [(max(a, start), b) for a, b in full if b >= start]
+                self.assertEqual(pl._safe_intervals(cell, me, 12, start), expected)
+
     def test_safe_interval_cache_invalidates_on_every_reservation_mutation(self):
         pl, _ = make_planner()
         first = pl._safe_intervals((1, 0), me=0, horizon=12)

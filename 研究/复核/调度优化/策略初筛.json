@@ -1,0 +1,162 @@
+[
+  {
+    "case": "M05_4500",
+    "n": 200,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300.0,
+      "home_bonus": 1000000,
+      "home_match_window": 60.0,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "spacetime_fallback": true,
+      "sipp_weight": 2.0,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000,
+      "reserve_next_urgent": true,
+      "parking": "work"
+    },
+    "data_sha256": "24315c38f8ec2ee0b78646e6bf0d079f3273e16b49dfc7e56d3bec06eb47455f",
+    "screening_only": {
+      "missing": 2,
+      "window": 4496,
+      "backlog_begin": 38,
+      "backlog_end": 42,
+      "max_single_cage": 358.0,
+      "last_finish": 4740,
+      "verification_state": "not_verified"
+    }
+  },
+  {
+    "case": "M05_4500",
+    "n": 200,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300.0,
+      "home_bonus": 0,
+      "home_match_window": 60.0,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "spacetime_fallback": true,
+      "sipp_weight": 2.0,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000,
+      "reserve_next_urgent": true,
+      "cycle_weight": 3,
+      "parking": "work"
+    },
+    "data_sha256": "24315c38f8ec2ee0b78646e6bf0d079f3273e16b49dfc7e56d3bec06eb47455f",
+    "screening_only": {
+      "missing": 0,
+      "window": 4496,
+      "backlog_begin": 38,
+      "backlog_end": 42,
+      "max_single_cage": 320.0,
+      "last_finish": 4724,
+      "verification_state": "not_verified"
+    }
+  },
+  {
+    "case": "M05_4500",
+    "n": 200,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300.0,
+      "home_bonus": 0,
+      "home_match_window": 60.0,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "spacetime_fallback": true,
+      "sipp_weight": 2.0,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000,
+      "reserve_next_urgent": true,
+      "parking": "work",
+      "cycle_weight": 3,
+      "long_home_distance": 100
+    },
+    "data_sha256": "24315c38f8ec2ee0b78646e6bf0d079f3273e16b49dfc7e56d3bec06eb47455f",
+    "screening_only": {
+      "missing": 0,
+      "window": 4500,
+      "backlog_begin": 38,
+      "backlog_end": 38,
+      "max_single_cage": 320.0,
+      "last_finish": 4724,
+      "verification_state": "not_verified"
+    }
+  },
+  {
+    "case": "M10_4500",
+    "n": 200,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300.0,
+      "home_bonus": 0,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "spacetime_fallback": true,
+      "sipp_weight": 2.0,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000,
+      "parking": "work",
+      "cycle_weight": 4,
+      "long_home_distance": 100,
+      "reserve_next_urgent": true
+    },
+    "data_sha256": "91274064bbcc556eab68500ceda23c4037a385ebe5d6b65dfc39240e4949c2fe",
+    "screening_only": {
+      "missing": 7,
+      "window": 4491,
+      "backlog_begin": 38,
+      "backlog_end": 47,
+      "max_single_cage": 350.0,
+      "last_finish": 4736,
+      "verification_state": "not_verified"
+    }
+  },
+  {
+    "case": "M20_4500",
+    "n": 200,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300,
+      "home_bonus": 0,
+      "single_deadline_order": true,
+      "spacetime_fallback": true,
+      "sipp_weight": 2,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000,
+      "single_order_limit": 300,
+      "parking": "work",
+      "cycle_weight": 3,
+      "long_home_distance": 100,
+      "reserve_next_urgent": true
+    },
+    "data_sha256": "cdb18f78161e4b174129105c1f5b030791f5fe4c9c332dba20834d1a5182b9b7",
+    "screening_only": {
+      "missing": 24,
+      "window": 4472,
+      "backlog_begin": 38,
+      "backlog_end": 66,
+      "max_single_cage": 349.0,
+      "last_finish": 4794,
+      "verification_state": "not_verified"
+    }
+  }
+]

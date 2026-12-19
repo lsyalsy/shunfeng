@@ -1,0 +1,127 @@
+[
+  {
+    "case": "M10_6000",
+    "n": 300,
+    "overrides": {
+      "tail_guard": 50,
+      "window_boost": 60,
+      "window_boost_all": true,
+      "spacetime_fallback": true,
+      "sipp_weight": 2.0,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 3000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000
+    },
+    "data_sha256": "3fb810b3bc13aa62ee4f7ae953bbceb4fc8074638373b802cfdf400b0eed6c95"
+  },
+  {
+    "case": "M05_4500",
+    "n": 200,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300,
+      "home_bonus": 0,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "spacetime_fallback": true,
+      "sipp_weight": 2,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000,
+      "reserve_next_urgent": true,
+      "parking": "work",
+      "cycle_weight": 3,
+      "long_home_distance": 100
+    },
+    "data_sha256": "24315c38f8ec2ee0b78646e6bf0d079f3273e16b49dfc7e56d3bec06eb47455f"
+  },
+  {
+    "case": "M10_6000",
+    "n": 300,
+    "overrides": {
+      "tail_guard": 50,
+      "window_boost": 60,
+      "window_boost_all": true,
+      "spacetime_fallback": true,
+      "sipp_weight": 2.0,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 3000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000
+    },
+    "data_sha256": "3fb810b3bc13aa62ee4f7ae953bbceb4fc8074638373b802cfdf400b0eed6c95"
+  },
+  {
+    "case": "M05_4500",
+    "n": 200,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300,
+      "home_bonus": 0,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "spacetime_fallback": true,
+      "sipp_weight": 2,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000,
+      "reserve_next_urgent": true,
+      "parking": "work",
+      "cycle_weight": 3,
+      "long_home_distance": 100
+    },
+    "data_sha256": "24315c38f8ec2ee0b78646e6bf0d079f3273e16b49dfc7e56d3bec06eb47455f"
+  },
+  {
+    "case": "M20_4500",
+    "n": 400,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "reuse_empty_failures": true,
+      "parking": "work",
+      "home_bonus": 0,
+      "cycle_weight": 3,
+      "long_home_distance": 100,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "reserve_next_urgent": true,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300,
+      "spacetime_fallback": true,
+      "sipp_weight": 2,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000
+    },
+    "data_sha256": "cdb18f78161e4b174129105c1f5b030791f5fe4c9c332dba20834d1a5182b9b7"
+  },
+  {
+    "case": "M20_4500",
+    "n": 500,
+    "overrides": {
+      "candidate_diversify_after": 48,
+      "urgent_wait_empty": 120,
+      "urgent_wait_slack": 300,
+      "single_deadline_order": true,
+      "single_order_limit": 300,
+      "home_bonus": 0,
+      "parking": "work",
+      "cycle_weight": 3,
+      "long_home_distance": 100,
+      "reserve_next_urgent": true,
+      "spacetime_fallback": true,
+      "sipp_weight": 2,
+      "sipp_time_ms": 0,
+      "sipp_max_states": 2000,
+      "sipp_attempt_states": 1000,
+      "sipp_task_states": 2000
+    },
+    "data_sha256": "cdb18f78161e4b174129105c1f5b030791f5fe4c9c332dba20834d1a5182b9b7"
+  }
+]

@@ -1,4 +1,4 @@
-"""从新跑的 25 档结果构建可复核的本地研究包，不覆盖历史正式包。"""
+"""从全档扫描或五例推荐档复跑构建本地研究包，不覆盖历史正式包。"""
 import argparse
 import csv
 import hashlib
@@ -22,9 +22,14 @@ def check(condition, message):
         raise ValueError(message)
 
 
-def validate_profiles(profiles):
+def validate_profiles(profiles, selection=False):
     expected = {(case, n) for case in CASES for n in OFFICIAL_NS}
     keys = {(p["case"], p["n"]) for p in profiles}
+    if selection:
+        check(len(profiles) == len(CASES) and keys <= expected
+              and {case for case, _ in keys} == set(CASES),
+              "推荐档必须为每个算例各选一个官方档位")
+        return
     check(keys == expected and len(profiles) == len(expected), "档位不全或重复")
 
 
@@ -52,8 +57,8 @@ def check_run(m, profile):
     check(not evaluate_metrics(case, m)["missing"], label + " 缺少验收证据")
 
 
-def collect(run, profiles):
-    validate_profiles(profiles)
+def collect(run, profiles, selection=False):
+    validate_profiles(profiles, selection)
     with (run / "summary.csv").open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     check(len(rows) == len(profiles), "扫描尚未完成")
@@ -84,13 +89,14 @@ def collect(run, profiles):
     return [choices[c][1] for c in CASES], files, evidence
 
 
-def replay():
+def replay(selection=False):
     from verifier import verify
-    with (RES / "复核/全档实测.csv").open(encoding="utf-8-sig", newline="") as f:
+    res = RES / ("复核/调度优化" if selection else "复核")
+    table = res / ("推荐实测.csv" if selection else "全档实测.csv")
+    with table.open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
-    selected = read_json(RES / "复核/推荐参数.json")
-    check(len(selected) == len(CASES) and {p["case"] for p in selected} == set(CASES),
-          "推荐档必须覆盖五个算例")
+    selected = read_json(res / "推荐参数.json")
+    validate_profiles(selected, selection=True)
     for p in selected:
         case, n = p["case"], p["n"]
         row, = [r for r in rows if r["case"] == case and int(r["agv"]) == n]
@@ -114,16 +120,22 @@ def main():
     ap.add_argument("--run", type=Path)
     ap.add_argument("--zip", type=Path)
     ap.add_argument("--replay", action="store_true")
+    ap.add_argument("--selection", action="store_true",
+                    help="只验证五例推荐档，结果独立保存在复核/调度优化")
     args = ap.parse_args()
     if args.replay:
-        return replay()
+        return replay(args.selection)
     if not args.run:
         ap.error("请传入 --run 或 --replay")
-    res = RES / "复核"
-    chosen, files, evidence = collect(args.run, read_json(res / "全档参数.json"))
-    generated = {"全档实测.csv": (args.run / "summary.csv").read_bytes()}
-    for filename, obj in (("推荐参数.json", chosen), ("全档校验.json", evidence)):
-        generated[filename] = json.dumps(obj, ensure_ascii=False, indent=2).encode()
+    res = RES / ("复核/调度优化" if args.selection else "复核")
+    prefix = "推荐" if args.selection else "全档"
+    profiles = read_json(res / f"{prefix}参数.json")
+    chosen, files, evidence = collect(args.run, profiles, args.selection)
+    generated = {f"{prefix}实测.csv": (args.run / "summary.csv").read_bytes()}
+    if not args.selection:
+        generated["推荐参数.json"] = json.dumps(chosen, ensure_ascii=False, indent=2).encode()
+    generated[f"{prefix}校验.json"] = json.dumps(
+        evidence, ensure_ascii=False, indent=2).encode()
     for name, data in generated.items():
         path = res / name
         if path.exists():
@@ -144,7 +156,7 @@ def main():
                  RES / "构建交付包.ps1"]:
         if path.is_file():
             files["研究/" + path.relative_to(RES).as_posix()] = path
-    files["README.md"] = res / "全档报告.md"
+    files["README.md"] = res / ("说明.md" if args.selection else "全档报告.md")
     with zipfile.ZipFile(args.zip, "x", zipfile.ZIP_DEFLATED) as z:
         for name, path in sorted(files.items()):
             z.write(path, name)
