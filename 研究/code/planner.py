@@ -1122,6 +1122,9 @@ class Planner:
         avoid: set = set()
         reroutes = 0
         mw = self.max_wait if max_wait is None else max_wait
+        if self.decision_time and kind == "omni":
+            # 全向车横移绕过单格阻塞只多走两格，长等待前先尝试绕行。
+            mw = min(mw, 2)
         # static 与 serve() 的预估算路径共享；axis:<路段> 必须独立，
         # 否则同起终点的普通路径会绕过轴序包装 path_fn。
         cache_key = ((start, target, head, kind, cache_tag)
@@ -1961,6 +1964,12 @@ class Planner:
         fU, fD = self.fU[U], self.fD[D]
         d = fU[self._pos[:, 0], self._pos[:, 1]]
         loaded = int(fD[U[0], U[1]])
+        loaded_turns = 0
+        if self.decision_time:
+            route = self.g.path(U, D, fD, 0)
+            if route and len(route) > 1:
+                first = DIR_OF[(route[1][0] - U[0], route[1][1] - U[1])]
+                loaded_turns = self._path_turn(route[1:], first, "diff")
         ds = int(self.rt["放笼耗时(秒)"])
         tu = tu or self._u_free(task)
         out = []
@@ -2073,6 +2082,8 @@ class Planner:
             if over_single and single_only:
                 continue
             effective_fin = fin
+            if self.decision_time and car.kind == "diff":
+                effective_fin += loaded_turns
             # 全部线路都很长的取笼点，留给空驶和等待的时间少。
             # 其驻点车辆仍可跨区兜底，但在其他点的同组候选中排在最后。
             if self._long_homes and car.home_u != U and car.home_u in self._long_homes:
@@ -2082,7 +2093,9 @@ class Planner:
                 # 邻组车可低成本支援，反方向的远车则优先留给后续任务。
                 hx, hy = car.home
                 back = abs(hx - D[0]) + abs(hy - D[1])
-                effective_fin += self.cycle_weight * (dd + back)
+                if self.decision_time:
+                    back = int(fD[hx, hy])
+                effective_fin += self.cycle_weight * (back if self.decision_time else dd + back)
             if (self.tail_match_first
                     and task.arrive >= self._tail_reserve_from
                     and self.tail_reserved_u.get(car.i) == U):
@@ -2191,6 +2204,14 @@ class Planner:
                     digest_size=8).digest()))
                 groups.extend(head + tail)
             out = groups
+        preferred = getattr(self, "preferred", {}).get(task.tid)
+        if preferred is not None and self.single_order_limit:
+            car = self.cars[preferred]
+            optimistic = max(self.decision_time, car.t) + int(d[preferred]) + self._tmin[task.tid]
+            if optimistic > task.arrive + self.single_order_limit:
+                preferred = None
+        if preferred is not None:
+            out.sort(key=lambda z: (z[0], z[4].i != preferred))
         chosen = out[:limit or self.cand]
         if self.initial_affinity > 0 and not single_only:
             # 候选上限之外补入最近的未接单车辆，避免近车在“预计完成”

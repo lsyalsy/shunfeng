@@ -56,7 +56,7 @@ def run(base, out):
     dep = sum(120000 if c.kind == "omni" else 100000 for c in cars) / 12000
     audit["plan_csv"] = plan.name
     step = max(pl.initial_max_ms, max(pl.task_step_ms.values(), default=0),
-               max(pl.step_ms or [0]), max(pl.attempt_ms or [0]))
+               max(pl.step_ms + pl.match_times or [0]), max(pl.attempt_ms or [0]))
     passed = (not rep["errors"] and rep["energy_checked"] and rep["late"] == 0
               and rep["served"] == len(tasks) and audit["passed"] and not pl.charge_blocked
               and step <= 100 and sum(w["elapsed_s"] for w in windows) <= 120

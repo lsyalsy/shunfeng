@@ -3,16 +3,18 @@ from __future__ import annotations
 
 from collections import defaultdict
 import math
+import time
+import numpy as np
 from statistics import median
 
 from planner import Planner
 
 
-DEFAULTS = dict(cycle_weight=2.0, urgent_wait_empty=120, urgent_wait_slack=300.0,
+DEFAULTS = dict(cycle_weight=1.0, urgent_wait_empty=120, urgent_wait_slack=300.0,
                 spacetime_fallback=True, sipp_weight=2.0, sipp_time_ms=0,
                 sipp_max_states=2000, sipp_attempt_states=1000, sipp_task_states=2000,
                 single_order_limit=300, order="arrive_must", reserve_tail=False,
-                parking="map", single_deadline_order=True)
+                parking="density", single_deadline_order=True)
 
 
 def map_quota(points, n):
@@ -41,6 +43,7 @@ class ArrivalPlanner(Planner):
             raise ValueError("逐批模式仅使用地图布车，禁止提前预留尾批")
         super().__init__(scene, grid, cars, [], horizon=horizon, log=log, **config)
         self.events = []
+        self.match_times = []
         self._seen = set()
         self._missed = []
         self._prepared = False
@@ -68,7 +71,11 @@ class ArrivalPlanner(Planner):
                 car.home_u = min(points, key=lambda u: abs(u[0] - car.pos[0])
                                  + abs(u[1] - car.pos[1]))
         else:
-            self._place_cars(need, {u: 1 for u in points})
+            # 避开靠近下料区的出车方向。
+            def side(u):
+                local = sorted(self.sc.dpoints.values(), key=lambda p: (abs(u[0]-p[0])+abs(u[1]-p[1]), p))
+                return 1 if median(p[0] for p in local[:math.isqrt(len(local))]) > u[0] else -1
+            self._place_cars(need, {u: side(u) for u in points})
         self._park = frozenset(self.parking)
         self.fU = {u: self.g.field(u) for u in points}
         self.fD = {d: self.g.field(d) for d in sorted(set(self.sc.dpoints.values()))}
@@ -78,6 +85,47 @@ class ArrivalPlanner(Planner):
 
     def dispatch(self):
         raise RuntimeError("逐批模式应由事件源调用 release")
+
+    def _match(self, batch):
+        """同秒任务竞价，分配首选车。未匹配或实路失败仍扫描其余车辆。"""
+        if len(batch) < 2:
+            return {}
+        jobs = sorted(batch, key=lambda t: (t.deadline, t.tid))
+        x, y = self._pos.T
+        ready = np.array([max(c.t, self.decision_time) for c in self.cars])
+        # 往返通常需在取、放两端各调转一次方向。
+        turn = np.array([2*self.rt["旋转耗时(秒)"]["差速"] if c.kind == "diff" else 0
+                         for c in self.cars])
+        homes = [c.home_u for c in self.cars]
+        cost = []
+        for t in jobs:
+            empty = self.fU[t.pick][x, y].astype(np.int64)
+            back = self.fD[t.drop][x, y].astype(np.int64)
+            eta = ready + empty + turn + self._tmin[t.tid]
+            reserve = np.array([h in self._long_homes and h != t.pick for h in homes])
+            # 等权最小化放笼时刻和回到待命位时刻。静态估计仅作排序。
+            returned = eta + back + turn
+            excess = (np.maximum(0, eta - self.decision_time - self.single_order_limit)
+                      if self.single_order_limit else 0)
+            cost.append(eta + returned + excess + (eta > t.deadline) * self.horizon
+                        + reserve * self.horizon)
+        prices = np.zeros(len(homes), dtype=np.int64)
+        owner = {}
+        queue = list(reversed(range(len(jobs))))
+        for _ in range(len(jobs) * len(homes)):
+            if not queue or len(owner) == len(homes):
+                break
+            j = queue.pop()
+            bids = cost[j] + prices
+            i = int(bids.argmin())
+            best = bids[i]
+            bids[i] = np.iinfo(np.int64).max
+            if len(homes) > 1:
+                prices[i] += bids.min() - best + 1
+            if i in owner:
+                queue.append(owner[i])
+            owner[i] = j
+        return {jobs[j].tid: i for i, j in owner.items()}
 
     def release(self, now, batch):
         batch = list(batch)
@@ -100,6 +148,9 @@ class ArrivalPlanner(Planner):
             bound = min(t.deadline, now + self.single_order_limit) if (
                 self.single_deadline_order and self.single_order_limit) else t.deadline
             self._must[t.tid] = bound - duration
+        start = time.perf_counter()
+        self.preferred = self._match(batch)
+        self.match_times.append((time.perf_counter()-start)*1000)
         before = len(self.plan_rows)
         done = self._dispatch_once(incremental=True)
         assigned = self.plan_rows[before:]

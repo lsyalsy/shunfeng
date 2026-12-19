@@ -23,7 +23,7 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def trial(dst, profile, variant, seed):
+def trial(dst, profile, variant, seed, baseline_path=None):
     dst.mkdir()
     rng = random.Random(seed)
     name, demand = profile["case"].split("_")
@@ -75,8 +75,9 @@ def trial(dst, profile, variant, seed):
     for k in ("plan", "paths"):
         result[k + "_sha256"] = sha256_file(m["trajectory"][k]["path"])
     if variant == "shuffle":
-        baseline = read_csv(RES / "复核/到达调度/推荐实测.csv")
-        orig = next(r for r in baseline if r["case"] == profile["case"])
+        baseline = read_csv(baseline_path or RES / "复核/到达调度/推荐实测.csv")
+        orig = next(r for r in baseline if r["case"] == profile["case"]
+                    and int(r["agv"]) == profile["n"])
         result["identical"] = all(result[k] == orig[k] for k in ("plan_sha256", "paths_sha256"))
         result["passed"] &= result["identical"]
     return result
@@ -86,20 +87,24 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--seed", type=int, default=20261220)
+    ap.add_argument("--matrix", type=Path, help="本轮全档结果目录")
+    ap.add_argument("--agv", type=int, default=200)
     args = ap.parse_args()
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=False)
-    profiles = json.loads((RES / "复核/到达调度/推荐参数.json").read_text(encoding="utf-8"))
+    base = args.matrix or RES / "复核/在线全档"
+    profiles = json.loads((base / "profiles.json").read_text(encoding="utf-8"))
     rows = []
     for prof in profiles:
-        if prof["case"].endswith("_4500"):
+        if prof["case"].endswith("_4500") and prof["n"] == args.agv:
             for variant in ("combined", "mirror", "shuffle"):
-                row = trial(root / (prof["case"] + "-" + variant), prof, variant, args.seed)
+                row = trial(root / (prof["case"] + "-" + variant), prof, variant, args.seed,
+                            base / "summary.csv")
                 print(row["case"], variant, row["served"], row["window"], row["passed"], flush=True)
                 rows.append(row)
                 (root / "stress.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2),
                                                    encoding="utf-8")
-    return int(not all(r["passed"] for r in rows))
+    return int(len(rows) != 9 or not all(r["passed"] for r in rows))
 
 
 if __name__ == "__main__":

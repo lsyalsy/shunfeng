@@ -54,6 +54,17 @@ class ArrivalTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             pl.dispatch()
 
+    def test_simultaneous_matching_order_and_overload(self):
+        def run(reverse):
+            pl, tasks = self.make()
+            batch = [replace(t, arrive=10) for t in tasks]
+            pl.release(10, batch[::-1] if reverse else batch)
+            self.assertEqual(len(pl.preferred), len(set(pl.preferred.values())))
+            self.assertEqual(len(pl.match_times), 1)
+            self.assertEqual(len(pl.plan_rows) + len(pl.unserved), len(batch))
+            return pl.preferred, pl.plan_rows
+        self.assertEqual(run(False), run(True))
+
     def test_reject_offline_controls(self):
         for opts in (dict(parking="peak"), dict(reserve_tail=True), dict(restarts=2)):
             with self.assertRaises(ValueError):

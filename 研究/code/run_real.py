@@ -307,7 +307,7 @@ def main():
                 "unchecked": ["charge_audit_unavailable"],
             }
 
-    steps = pl.step_ms
+    steps = pl.step_ms + getattr(pl, "match_times", [])
     print("=" * 78)
     print(f"求解耗时            : {solve_s:.1f} s"
           f"（含距离场 {grid.bfs_time:.1f}s / {grid.bfs_count} 次 BFS）")
@@ -437,6 +437,7 @@ def main():
             out = dict(rep)
             out.update(mode="offline-research" if args.offline_research else "arrival",
                        initial_max_ms=getattr(pl, "initial_max_ms", 0),
+                       batch_match_max_ms=max(getattr(pl, "match_times", []), default=0),
                        release_events=getattr(pl, "events", []))
             out.update(dict(
                 map=sc.name, case=args.case, agv=len(cars),
