@@ -1,0 +1,227 @@
+[
+  {
+    "case": "M10_3000",
+    "data_sha256": "115a52dd97bc763eba09e604a0c8530568a602342f72169e6b6d6e827b88c8fe",
+    "begin": 720,
+    "end": 4200,
+    "tasks": 3695,
+    "before_discount": 356705,
+    "fleets": [
+      {
+        "n": 100,
+        "terminal_discount": 7351,
+        "required": 349354,
+        "capacity": 348000,
+        "excluded": true
+      },
+      {
+        "n": 200,
+        "terminal_discount": 14306,
+        "required": 342399,
+        "capacity": 696000,
+        "excluded": false
+      },
+      {
+        "n": 300,
+        "terminal_discount": 21122,
+        "required": 335583,
+        "capacity": 1044000,
+        "excluded": false
+      },
+      {
+        "n": 400,
+        "terminal_discount": 27786,
+        "required": 328919,
+        "capacity": 1392000,
+        "excluded": false
+      },
+      {
+        "n": 500,
+        "terminal_discount": 34319,
+        "required": 322386,
+        "capacity": 1740000,
+        "excluded": false
+      }
+    ]
+  },
+  {
+    "case": "M10_4500",
+    "data_sha256": "91274064bbcc556eab68500ceda23c4037a385ebe5d6b65dfc39240e4949c2fe",
+    "begin": 720,
+    "end": 4200,
+    "tasks": 5195,
+    "before_discount": 535225,
+    "fleets": [
+      {
+        "n": 100,
+        "terminal_discount": 7362,
+        "required": 527863,
+        "capacity": 348000,
+        "excluded": true
+      },
+      {
+        "n": 200,
+        "terminal_discount": 14381,
+        "required": 520844,
+        "capacity": 696000,
+        "excluded": false
+      },
+      {
+        "n": 300,
+        "terminal_discount": 21310,
+        "required": 513915,
+        "capacity": 1044000,
+        "excluded": false
+      },
+      {
+        "n": 400,
+        "terminal_discount": 28155,
+        "required": 507070,
+        "capacity": 1392000,
+        "excluded": false
+      },
+      {
+        "n": 500,
+        "terminal_discount": 34896,
+        "required": 500329,
+        "capacity": 1740000,
+        "excluded": false
+      }
+    ]
+  },
+  {
+    "case": "M10_6000",
+    "data_sha256": "3fb810b3bc13aa62ee4f7ae953bbceb4fc8074638373b802cfdf400b0eed6c95",
+    "begin": 720,
+    "end": 4200,
+    "tasks": 6695,
+    "before_discount": 715267,
+    "fleets": [
+      {
+        "n": 100,
+        "terminal_discount": 7362,
+        "required": 707905,
+        "capacity": 348000,
+        "excluded": true
+      },
+      {
+        "n": 200,
+        "terminal_discount": 14418,
+        "required": 700849,
+        "capacity": 696000,
+        "excluded": true
+      },
+      {
+        "n": 300,
+        "terminal_discount": 21416,
+        "required": 693851,
+        "capacity": 1044000,
+        "excluded": false
+      },
+      {
+        "n": 400,
+        "terminal_discount": 28316,
+        "required": 686951,
+        "capacity": 1392000,
+        "excluded": false
+      },
+      {
+        "n": 500,
+        "terminal_discount": 35170,
+        "required": 680097,
+        "capacity": 1740000,
+        "excluded": false
+      }
+    ]
+  },
+  {
+    "case": "M05_4500",
+    "data_sha256": "24315c38f8ec2ee0b78646e6bf0d079f3273e16b49dfc7e56d3bec06eb47455f",
+    "begin": 720,
+    "end": 4200,
+    "tasks": 5195,
+    "before_discount": 535225,
+    "fleets": [
+      {
+        "n": 100,
+        "terminal_discount": 7362,
+        "required": 527863,
+        "capacity": 348000,
+        "excluded": true
+      },
+      {
+        "n": 200,
+        "terminal_discount": 14381,
+        "required": 520844,
+        "capacity": 696000,
+        "excluded": false
+      },
+      {
+        "n": 300,
+        "terminal_discount": 21310,
+        "required": 513915,
+        "capacity": 1044000,
+        "excluded": false
+      },
+      {
+        "n": 400,
+        "terminal_discount": 28155,
+        "required": 507070,
+        "capacity": 1392000,
+        "excluded": false
+      },
+      {
+        "n": 500,
+        "terminal_discount": 34896,
+        "required": 500329,
+        "capacity": 1740000,
+        "excluded": false
+      }
+    ]
+  },
+  {
+    "case": "M20_4500",
+    "data_sha256": "cdb18f78161e4b174129105c1f5b030791f5fe4c9c332dba20834d1a5182b9b7",
+    "begin": 720,
+    "end": 4200,
+    "tasks": 5195,
+    "before_discount": 535225,
+    "fleets": [
+      {
+        "n": 100,
+        "terminal_discount": 7362,
+        "required": 527863,
+        "capacity": 348000,
+        "excluded": true
+      },
+      {
+        "n": 200,
+        "terminal_discount": 14381,
+        "required": 520844,
+        "capacity": 696000,
+        "excluded": false
+      },
+      {
+        "n": 300,
+        "terminal_discount": 21310,
+        "required": 513915,
+        "capacity": 1044000,
+        "excluded": false
+      },
+      {
+        "n": 400,
+        "terminal_discount": 28155,
+        "required": 507070,
+        "capacity": 1392000,
+        "excluded": false
+      },
+      {
+        "n": 500,
+        "terminal_discount": 34896,
+        "required": 500329,
+        "capacity": 1740000,
+        "excluded": false
+      }
+    ]
+  }
+]

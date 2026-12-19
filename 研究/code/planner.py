@@ -38,6 +38,53 @@ def clip_return(occ, horizon):
     return prefix
 
 
+def peak_parking(tasks, fleet_size, window):
+    """在总负荷最高的连续时间窗内，按相邻取笼点的累计份额分配车辆。
+
+    以往返曼哈顿距离加 34 秒估算工作量（取放 26 秒、进出车位
+    及转向预留 8 秒）。只决定初始布车，不作为实际耗时或可行性下界。
+    """
+    if window <= 0:
+        raise ValueError("高峰窗口必须为正")
+    events = []
+    for t in tasks:
+        distance = abs(t.pick[0] - t.drop[0]) + abs(t.pick[1] - t.drop[1])
+        events.append((t.arrive, t.pick, 2 * distance + 34))
+    events.sort()
+    left = work = peak = 0
+    bounds = (0, 0)
+    for right, (arrival, _, cost) in enumerate(events):
+        work += cost
+        while arrival - events[left][0] >= window:
+            work -= events[left][2]
+            left += 1
+        if work > peak:
+            peak = work
+            bounds = left, right + 1
+    weights = dict.fromkeys((u for _, u, _ in events), 0)
+    begin, end = bounds
+    for _, u, cost in events[begin:end]:
+        weights[u] += cost
+    # 若车辆充足，先固定不足一台的稀疏点，再按剩余份额重新分配。
+    need = {}
+    remaining = fleet_size
+    if fleet_size >= len(weights):
+        for u in sorted(weights, key=weights.get):
+            if remaining * weights[u] >= peak:
+                break
+            need[u] = 1
+            remaining -= 1
+            peak -= weights.pop(u)
+    cumulative = allocated = 0
+    for u, weight in sorted(weights.items()):
+        cumulative += weight
+        # 累计四舍五入，同一列相邻点共享舍入余量，末项恰好用尽配额。
+        target = (remaining * cumulative + peak // 2) // peak
+        need[u] = target - allocated
+        allocated = target
+    return need
+
+
 class Planner:
     def __init__(self, scene, grid: Grid, cars: list, tasks: list,
                  horizon: int = 4800, log=print,
@@ -146,7 +193,8 @@ class Planner:
                  reserve_urgent_slack: float = 300.0,
                  reserve_horizon: float = 180.0,
                  cycle_weight: float = 0.0,
-                 long_home_distance: int = 0):
+                 long_home_distance: int = 0,
+                 parking_window: int = 3000):
         self.sc = scene
         self.g = grid
         self.cars = cars
@@ -229,6 +277,7 @@ class Planner:
         self.cycle_weight = max(0.0, cycle_weight)
         self.long_home_distance = max(0, long_home_distance)
         self._long_homes = set()
+        self.parking_window = max(1, parking_window)
         self.reserve_urgent_slack = max(0.0, float(reserve_urgent_slack))
         self.reserve_horizon = max(0.0, float(reserve_horizon))
         self.slice_after_attempts = max(0, int(slice_after_attempts))
@@ -783,7 +832,9 @@ class Planner:
         for t in self.tasks:
             cnt[t.pick] = cnt.get(t.pick, 0) + 1
         total = max(len(self.tasks), 1)
-        if self.parking_mode == "work":
+        if self.parking_mode == "peak":
+            need = peak_parking(self.tasks, n, self.parking_window)
+        elif self.parking_mode == "work":
             weight = {}
             for t in self.tasks:
                 loaded = abs(t.pick[0] - t.drop[0]) + abs(t.pick[1] - t.drop[1])

@@ -1,9 +1,23 @@
 import unittest
 
-from bundle_matrix import CASES, OFFICIAL_NS, validate_profiles, check_run
+from bundle_matrix import (CASES, OFFICIAL_NS, validate_profiles, check_run,
+                           check_peak_profiles)
 
 
 class BundleTests(unittest.TestCase):
+    def test_peak_requires_shared_policy_and_two_identical_repeats_per_map(self):
+        profiles = [dict(case=c, n=200, overrides={"parking": "peak"},
+                         data_sha256=c) for c in CASES]
+        repeats = [p.copy() for p in profiles if p["case"].endswith("_4500")] * 2
+        check_peak_profiles(profiles, repeats)
+        with self.assertRaisesRegex(ValueError, "次数"):
+            check_peak_profiles(profiles, repeats[:-1])
+        with self.assertRaisesRegex(ValueError, "次数"):
+            check_peak_profiles(profiles, [dict(repeats[0], n=300)] + repeats[1:])
+        with self.assertRaisesRegex(ValueError, "五例"):
+            check_peak_profiles([dict(profiles[0], overrides={})] + profiles[1:],
+                                repeats)
+
     def test_selection_requires_exactly_one_official_fleet_per_case(self):
         profiles = [dict(case=c, n=200) for c in CASES]
         validate_profiles(profiles, selection=True)

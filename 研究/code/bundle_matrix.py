@@ -57,12 +57,12 @@ def check_run(m, profile):
     check(not evaluate_metrics(case, m)["missing"], label + " 缺少验收证据")
 
 
-def collect(run, profiles, selection=False):
-    validate_profiles(profiles, selection)
+def audit_runs(run, profiles, hashes):
+    """从原始指标和轨迹重建汇总，共享 hashes 可跨目录核对重复运行。"""
     with (run / "summary.csv").open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     check(len(rows) == len(profiles), "扫描尚未完成")
-    choices, files, evidence = {}, {}, []
+    evidence = []
     for i, (p, row) in enumerate(zip(profiles, rows), 1):
         case, n = p["case"], p["n"]
         tag = f"{case}_{n}agv_research-strict{i}"
@@ -72,13 +72,22 @@ def collect(run, profiles, selection=False):
         check(dataset_identity(*inputs)["sha256"] == p["data_sha256"], tag)
         for kind in ("plan", "paths"):
             m["trajectory"][kind]["path"] = str(run / f"{kind}_{tag}.csv")
-        expected = dict(run=i, **summarize(m, {}))
+        expected = dict(run=i, **summarize(m, hashes))
         check(row == {k: str(v) for k, v in expected.items()}, tag + " 汇总不一致")
         evidence.append(dict(tag=tag, **{k: m[k] for k in (
             "simulation_windows", "verification_state", "energy_checked",
             "charge_compliance", "cell_conflicts", "edge_conflicts", "errors",
             "attempt_p95_ms", "attempt_p99_ms", "task_round_step_max_ms",
             "min_soc_pct", "charge_seconds", "fail_reasons")}))
+    return rows, evidence
+
+
+def collect(run, profiles, selection=False, hashes=None):
+    validate_profiles(profiles, selection)
+    rows, evidence = audit_runs(run, profiles, {} if hashes is None else hashes)
+    choices, files = {}, {}
+    for p, row, item in zip(profiles, rows, evidence):
+        case, n, tag = p["case"], p["n"], item["tag"]
         if row["status"] == "pass" and (case not in choices or n < choices[case][0]):
             choices[case] = (n, p, tag)
     check(set(choices) == set(CASES), f"缺少全项通过的算例 {set(CASES)-choices.keys()}")
@@ -89,9 +98,37 @@ def collect(run, profiles, selection=False):
     return [choices[c][1] for c in CASES], files, evidence
 
 
+def report_dir(selection):
+    if not selection:
+        return RES / "复核"
+    return RES / "复核" / ("调度优化" if selection is True else selection)
+
+
+def check_peak_profiles(profiles, repeats):
+    """五例共享策略，三个 4500 算例分别再跑两次。"""
+    validate_profiles(profiles, selection=True)
+    check(all(p["overrides"] == profiles[0]["overrides"] for p in profiles),
+          "五例调度参数不一致")
+    expected = [p for p in profiles if p["case"].endswith("_4500")]
+    check(repeats == expected * 2, "三图复跑参数或次数不一致")
+
+
+def check_minimum(profiles, bounds):
+    """每个更小的官方档位都要有严格的车时缺口。"""
+    validate_profiles(profiles, selection=True)
+    by_case = {entry["case"]: entry for entry in bounds}
+    for p in profiles:
+        case = p["case"]
+        proof = by_case[case]
+        check(proof["data_sha256"] == p["data_sha256"], case + " 下界输入不一致")
+        excluded = {r["n"] for r in proof["fleets"] if r["required"] > r["capacity"]}
+        check(excluded == {n for n in OFFICIAL_NS if n < p["n"]},
+              case + " 车时下界不能支持该最小档位")
+
+
 def replay(selection=False):
     from verifier import verify
-    res = RES / ("复核/调度优化" if selection else "复核")
+    res = report_dir(selection)
     table = res / ("推荐实测.csv" if selection else "全档实测.csv")
     with table.open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
@@ -120,18 +157,34 @@ def main():
     ap.add_argument("--run", type=Path)
     ap.add_argument("--zip", type=Path)
     ap.add_argument("--replay", action="store_true")
-    ap.add_argument("--selection", action="store_true",
-                    help="只验证五例推荐档，结果独立保存在复核/调度优化")
+    ap.add_argument("--selection", nargs="?", const="调度优化",
+                    choices=("调度优化", "峰时配车"), help="选择五例推荐档版本")
+    ap.add_argument("--repeat-run", type=Path, help="峰时配车三图复跑结果目录")
     args = ap.parse_args()
     if args.replay:
         return replay(args.selection)
     if not args.run:
         ap.error("请传入 --run 或 --replay")
-    res = RES / ("复核/调度优化" if args.selection else "复核")
+    res = report_dir(args.selection)
     prefix = "推荐" if args.selection else "全档"
     profiles = read_json(res / f"{prefix}参数.json")
-    chosen, files, evidence = collect(args.run, profiles, args.selection)
+    hashes = {}
+    chosen, files, evidence = collect(args.run, profiles, bool(args.selection), hashes)
     generated = {f"{prefix}实测.csv": (args.run / "summary.csv").read_bytes()}
+    if args.selection == "峰时配车":
+        from fleet_bound import compute
+        if not args.repeat_run:
+            ap.error("峰时配车构建需给出 --repeat-run")
+        bounds = compute()
+        check(bounds == read_json(res / "车时下界.json"), "车时下界存档不一致")
+        check_minimum(profiles, bounds)
+        repeats = read_json(res / "三图复跑参数.json")
+        check_peak_profiles(profiles, repeats)
+        rows, repeated = audit_runs(args.repeat_run, repeats, hashes)
+        check(all(r["status"] == "pass" for r in rows), "三图复跑未全部通过")
+        generated["三图复跑实测.csv"] = (args.repeat_run / "summary.csv").read_bytes()
+        generated["三图复跑校验.json"] = json.dumps(
+            repeated, ensure_ascii=False, indent=2).encode()
     if not args.selection:
         generated["推荐参数.json"] = json.dumps(chosen, ensure_ascii=False, indent=2).encode()
     generated[f"{prefix}校验.json"] = json.dumps(
