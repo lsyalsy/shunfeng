@@ -438,6 +438,8 @@ def main():
             out.update(mode="offline-research" if args.offline_research else "arrival",
                        initial_max_ms=getattr(pl, "initial_max_ms", 0),
                        batch_match_max_ms=max(getattr(pl, "match_times", []), default=0),
+                       return_diversions=getattr(pl, "diversions", 0),
+                       local_reassignments=getattr(pl, "reassignments", 0),
                        observed_events=getattr(pl, "observed", []),
                        max_hold_s=getattr(pl, "max_hold", 0),
                        release_events=getattr(pl, "events", []))

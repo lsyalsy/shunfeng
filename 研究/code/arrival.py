@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from bisect import bisect_right
 import math
 import time
 import numpy as np
@@ -55,6 +56,142 @@ class ArrivalPlanner(Planner):
         self.fragmented = False
         self.recent_gaps = []
         self._auction = None
+        self._return_rows = {}
+        self._cuts = {}
+        self.diversions = 0
+        self.reassignments = 0
+        self._owners = {}
+        self._bids = {}
+        self._pressure = {}
+        self._unused = set()
+        self._recovery = False
+        self._cut_cache = {}
+        self._recent_shortage = False
+
+    def _return_cut(self, car):
+        row = self._return_rows.get(car.i)
+        if not row or row["home_t"] != car.t or car.soc < self._reserve_ws:
+            return None
+        cut = max(self.decision_time, row["finish"])
+        if cut >= car.t:
+            return None
+        key = car.i, cut, car.t
+        if key in self._cut_cache:
+            return self._cut_cache[key]
+        i = bisect_right(car.segs, (cut + 1,)) - 1
+        if i >= 0:
+            a, b, pos, action, head = car.segs[i]
+            # 转向的朝向在下一次移动才更新，禁止中途截断。
+            if cut <= b and action != "turn":
+                self._cut_cache[key] = cut, pos, head
+                return self._cut_cache[key]
+        return None
+
+    def _candidates(self, task, *args, **kw):
+        pool = super()._candidates(task, *args, **kw)
+        self._cuts = {}
+        # 完整的同秒批次已有全批竞价。连续到达可能拆散竞争关系，
+        # 因而额外检查紧单和长等待。普通批次只在缺车或修复时改派。
+        if pool and not self._dispatch_round and not (self.fragmented or self._recovery):
+            return pool
+        field = self.fU[task.pick]
+        latest = self._official_must[task.tid]
+        best = min((max(c.t, self.decision_time) + int(field[c.pos]) for c in pool),
+                   default=latest + 1)
+        if pool and not self._dispatch_round and best + self.max_hold < latest and (
+                best <= self.decision_time + self.max_hold or
+                best <= self.decision_time + self._tmin[task.tid] and not self._recovery):
+            return pool
+        choices = []
+        for car in self.cars:
+            cut = self._return_cut(car)
+            if not cut:
+                continue
+            when, pos, head = cut
+            eta = when + int(field[pos])
+            if eta > latest or eta >= car.t + int(field[car.pos]):
+                continue
+            if pool and not self._dispatch_round and eta + self.max_hold >= best:
+                continue
+            back = int(self.fD[task.drop][car.home])
+            # 该车的驻点仍有未满足需求时，计入跨区借用的机会成本。
+            debt = self._pressure.get(car.home_u, 0) if car.home_u != task.pick else 0
+            choices.append((eta + back + debt, eta, car.i, cut))
+        # 仅在本地最优的一小组回程车上尝试改派，保留原候选兜底。
+        for _, _, i, cut in sorted(choices)[:math.isqrt(len(self.cars))]:
+            self._cuts[i] = cut
+        return [self.cars[i] for i in self._cuts] + pool
+
+    def serve(self, car, task, tu=None):
+        cut = self._cuts.pop(car.i, None)
+        if cut is None:
+            ok = super().serve(car, task, tu)
+        else:
+            ok = self._divert(car, task, cut)
+        if ok:
+            self._return_rows[car.i] = self.plan_rows[-1]
+            self._rebalance(task, car)
+        return ok
+
+    def _rebalance(self, task, car):
+        """实际承运车与竞价不同，只为受影响的未派订单补位。"""
+        self._unused.discard(car.i)
+        if not (self.fragmented or self._recovery):
+            return
+        previous = self.preferred.pop(task.tid, None)
+        self._owners.pop(previous, None)
+        displaced = self._owners.pop(car.i, None)
+        self._pressure[task.pick] = max(0, self._pressure.get(task.pick, 0) - self.max_hold)
+        if displaced is None:
+            return
+        self.preferred.pop(displaced, None)
+        price = self._bids[displaced]
+        # 已用车从本轮可补位集合移除，不牺牲其它订单的竞价结果。
+        free = self._unused - self._owners.keys()
+        if free:
+            winner = min(free, key=lambda i: (price[i], i))
+            self.preferred[displaced] = winner
+            self._owners[winner] = displaced
+            self.reassignments += 1
+
+    def _divert(self, car, task, cut):
+        when, pos, head = cut
+        old = car.t, car.pos, car.head, car.soc, car.dist, car.work
+        tail = []
+        while car.segs and car.segs[-1][1] > when:
+            a, b, cell, act, hd = car.segs.pop()
+            tail.append((a, b, cell, act, hd))
+            if a <= when:
+                car.occupy(a, when, cell, act, hd)
+            count = b - max(when, a-1)
+            if act != "wait":
+                car.work -= count
+                car.soc += count
+                car.dist -= count if act == "move" else 0
+        car.t, car.pos, car.head = cut
+        self.res.clear_park(old[1], car.i)
+        self.res.release_suffix(car.i, when, pos)
+        self._empty_failure_cache.clear()
+        self._failed_attempts.clear()
+        ok = False
+        try:
+            ok = super().serve(car, task, self._u_free(task))
+            if ok:
+                self._return_rows[car.i]["home_t"] = when
+                self.diversions += 1
+            return ok
+        finally:
+            if not ok:
+                occ = []
+                for a, b, cell, act, hd in reversed(tail):
+                    lo = max(a, when + 1)
+                    car.occupy(lo, b, cell, act, hd)
+                    occ.extend((s, cell) for s in range(lo, b + 1))
+                self.res.add(occ, (when, pos), car.i)
+                car.t, car.pos, car.head, car.soc, car.dist, car.work = old
+                self.res.set_park(car.pos, car.i, car.t)
+                self._empty_failure_cache.clear()
+                self._failed_attempts.clear()
 
     def prepare(self):
         if self._prepared:
@@ -124,6 +261,7 @@ class ArrivalPlanner(Planner):
                       if self.single_order_limit else 0)
             cost.append(eta + returned + excess + (eta > t.deadline) * self.horizon
                         + reserve * self.horizon)
+            self._bids[t.tid] = cost[-1]
         budget = min(len(jobs) * len(homes), 8192)
         if self._auction is not None:
             winners = self._auction(np.asarray(cost, dtype=np.int64), budget)
@@ -200,18 +338,31 @@ class ArrivalPlanner(Planner):
                 self.single_deadline_order and self.single_order_limit) else t.deadline
             self._must[t.tid] = bound - duration
         # 典型排队时间超过一单服务时间时，先保紧单，其余短作业优先。
-        if wait > median(self._tmin[t.tid] for t in batch):
+        self._recovery = self._recent_shortage and wait > median(self._tmin[t.tid] for t in batch)
+        if self._recovery:
             for t in batch:
                 if self._official_must[t.tid] > now + wait:
                     self._must[t.tid] = now + wait + self._tmin[t.tid]
         start = time.perf_counter()
+        self._bids = {}
+        self._cut_cache.clear()
+        self._unused = set(range(len(self.cars)))
+        self._pressure = defaultdict(int)
+        for task in batch:
+            self._pressure[task.pick] += self.max_hold
+        for car in self.cars:
+            if car.t <= now + self.max_hold:
+                self._pressure[car.home_u] = max(0, self._pressure[car.home_u] - self.max_hold)
         self.preferred = self._match(batch)
+        self._owners = {i: tid for tid, i in self.preferred.items()}
         self.match_times.append((time.perf_counter()-start)*1000)
         before = len(self.plan_rows)
         done = self._dispatch_once(incremental=True)
         assigned = self.plan_rows[before:]
         if any(row["tid"] not in ids or row["start"] < now for row in assigned):
             raise RuntimeError("计划越过发布时刻")
+        # 排队消退就退出恢复模式，不让历史漏单永久改变调度。
+        self._recent_shortage = bool(self.unserved) or self._recovery
         self._missed.extend(self.unserved)
         self.unserved = list(self._missed)
         self.events.append(dict(time=now, released=len(batch), assigned=done,

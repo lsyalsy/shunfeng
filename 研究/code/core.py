@@ -519,6 +519,24 @@ class Reservation:
             del self.park[cell]
             self.revision += 1
 
+    def release_suffix(self, me, cut, cell):
+        """撤销本车 cut 后的预约，保留 cut 时刻的格和所有已执行边。"""
+        spans = self.car_intervals[me]
+        while spans and spans[-1][1] > cut:
+            a, b, pos = spans.pop()
+            index = self.interval_index[pos]
+            index.remove((a, b, me))
+            lo = max(cut + 1, a)
+            self.occ[pos][lo:b+1] = bytes(b - lo + 1)
+            if a <= cut:
+                spans.append((a, cut, pos))
+                index.append((a, cut, me))
+            else:
+                prev = spans[-1][2] if spans and a > cut + 1 else cell
+                if prev != pos:
+                    self.edges.remove((prev, pos, a - 1))
+        self.revision += 1
+
     def rebuild_index(self):
         """从 car_intervals 重建格→区间索引（回滚/撤销后使用）。"""
         self.interval_index = {}

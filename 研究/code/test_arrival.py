@@ -7,12 +7,60 @@ import unittest
 
 from acceptance import evaluate_metrics, releases_ok, windows_ok
 from arrival import ArrivalPlanner, event_source
-from core import Car, Grid
+from core import Car, Grid, Reservation
 from data_io import load_map, load_fleet
 from selftest import build
 
 
 class ArrivalTests(unittest.TestCase):
+    def test_reassign_displaced_job_keeps_other_owners(self):
+        pl, tasks = self.make()
+        a, b, c = tasks[:3]
+        pl.fragmented = True
+        pl._unused = {0, 1, 2}
+        pl.preferred = {a.tid: 0, b.tid: 1, c.tid: 2}
+        pl._owners = {i: tid for tid, i in pl.preferred.items()}
+        pl._bids = {b.tid: [20, 10, 15]}
+        pl._rebalance(a, pl.cars[1])
+        self.assertEqual(pl.preferred, {b.tid: 0, c.tid: 2})
+        self.assertEqual(pl.reassignments, 1)
+
+    def test_release_suffix_preserves_prefix_and_other_vehicle(self):
+        r = Reservation(10)
+        r.add([(1, (1, 0)), (2, (1, 0)), (3, (1, 0)), (4, (2, 0))],
+              (0, (0, 0)), 0)
+        r.add([(6, (2, 0))], (5, (1, 0)), 1)
+        r.release_suffix(0, 2, (1, 0))
+        self.assertEqual(r.car_intervals[0], [(1, 2, (1, 0))])
+        self.assertEqual(r.edges, {((0, 0), (1, 0), 0), ((1, 0), (2, 0), 5)})
+        self.assertFalse(r.occ[1, 0][3])
+        self.assertTrue(r.occ[2, 0][6])
+
+    def test_divert_rollback_and_reuse(self):
+        pl, tasks = self.make()
+        pl.release(10, [tasks[0]])
+        car = next(c for c in pl.cars if c.jobs)
+        finish = pl.plan_rows[-1]["finish"]
+        pl.decision_time = next(a for a, _, _, act, _ in car.segs if a > finish and act == "turn")
+        self.assertIsNone(pl._return_cut(car))
+        now = next(a for a, _, _, act, _ in car.segs if a > pl.decision_time and act == "move")
+        pl.decision_time = now
+        cut = pl._return_cut(car)
+        prefix = [seg for seg in car.segs if seg[1] <= now]
+        def state():
+            return (list(car.segs), car.soc, car.work, car.dist, car.pos, car.t, car.head,
+                    set(pl.res.edges), dict(pl.res.park),
+                    {cell: bytes(row) for cell, row in pl.res.occ.items() if any(row)})
+        original = state()
+        job = replace(tasks[1], arrive=now)
+        self.assertFalse(pl._divert(car, replace(job, latest=now), cut))
+        self.assertEqual(original, state())
+        self.assertTrue(pl._divert(car, job, cut))
+        self.assertEqual(car.segs[:len(prefix)], prefix)
+        self.assertEqual(pl.plan_rows[0]["home_t"], now)
+        self.assertGreaterEqual(pl.plan_rows[1]["start"], now)
+        self.assertEqual(car.soc + car.work, 14400)
+
     def test_busy_fleet_breaks_hold_before_static_limit(self):
         pl, tasks = self.make()
         pl.observe(10, [tasks[0]])
