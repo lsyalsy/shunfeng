@@ -13,6 +13,30 @@ from selftest import build
 
 
 class ArrivalTests(unittest.TestCase):
+    def test_busy_fleet_breaks_hold_before_static_limit(self):
+        pl, tasks = self.make()
+        pl.observe(10, [tasks[0]])
+        for car in pl.cars:
+            car.t = 45
+        job = replace(tasks[1], arrive=11, latest=45 + pl.max_hold * 2
+                      + pl.rt["放笼耗时(秒)"] + 9)
+        pl.observe(11, [job])
+        self.assertFalse(pl.pending)
+        self.assertEqual(pl.events[-1]["time"], 11)
+
+    def test_accelerated_match_agrees_with_numpy(self):
+        pl, tasks = self.make()
+        native = pl._auction
+        if native is None:
+            self.skipTest("无 Numba")
+        for size in (2, 3, 4, 10):
+            batch = [replace(tasks[i % 2], tid=str(i)) for i in range(size)]
+            pl._tmin = {t.tid: 40 for t in batch}
+            pl._auction = None
+            expected = pl._match(batch)
+            pl._auction = native
+            self.assertEqual(pl._match(batch), expected)
+
     def test_rolling_wait_and_flush(self):
         pl, tasks = self.make()
         pl.observe(10, [tasks[0]])

@@ -1,13 +1,48 @@
 # -*- coding: utf-8 -*-
 """可选的 Numba 热点内核。
 
-仅在 Planner(numba_bfs=True) 时延迟导入；没有安装 numba 的环境仍可使用
+在初始化加速器时延迟导入；没有安装 numba 的环境仍可使用
 core.py 中的 NumPy/纯 Python 实现。内核只做纯粹的数组计算，不读取预约表。
 """
 from __future__ import annotations
 
 import numpy as np
 from numba import njit
+
+
+@njit(cache=True)
+def auction(cost, budget):
+    """逐次加价。相同价格取最小车下标，被替换的任务立即重新出价。"""
+    jobs, cars = cost.shape
+    owner = np.full(cars, -1, dtype=np.int64)
+    prices = np.zeros(cars, dtype=np.int64)
+    next_job = 0
+    job = -1
+    occupied = 0
+    for _ in range(budget):
+        if occupied == cars:
+            break
+        if job < 0:
+            if next_job == jobs:
+                break
+            job = next_job
+            next_job += 1
+        best = second = np.iinfo(np.int64).max
+        winner = 0
+        for i in range(cars):
+            bid = cost[job, i] + prices[i]
+            if bid < best:
+                second, best, winner = best, bid, i
+            elif bid < second:
+                second = bid
+        if cars > 1:
+            prices[winner] += second - best + 1
+        previous = owner[winner]
+        owner[winner] = job
+        if previous < 0:
+            occupied += 1
+        job = previous
+    return owner
 
 
 @njit(cache=True)

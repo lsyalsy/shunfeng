@@ -1,0 +1,1698 @@
+{
+  "tasks": 16,
+  "planned": 16,
+  "served": 16,
+  "window": 16,
+  "warm": 0,
+  "tail": 0,
+  "throughput": 16.0,
+  "backlog_begin": 0,
+  "backlog_end": 0,
+  "backlog_final": 0,
+  "on_time": 16,
+  "on_time_rate": 1.0,
+  "late": 0,
+  "beyond_horizon": 0,
+  "last_finish": 2868,
+  "max_single_cage": 39.0,
+  "distance": 392,
+  "work_seconds": 808,
+  "energy_kwh": 0.22444444444444445,
+  "energy_checked": true,
+  "min_soc_pct": 14.993,
+  "charge_seconds": 24064,
+  "blocked_cells": 1800,
+  "cell_conflicts": 0,
+  "edge_conflicts": 0,
+  "errors": [],
+  "passed": true,
+  "agv": 100,
+  "charge_audit": {
+    "passed": true,
+    "errors": [],
+    "unchecked": [
+      "post_task_charger_route_is_manhattan_lower_bound_not_static_grid_path",
+      "dynamic_charger_availability_and_queue_capacity_not_proven_from_paths",
+      "exit_route_geometry_checked_only_where_exits_declared;dynamic_exit_availability_and_recovery_not_proven",
+      "official_queue_csv_is_geometry_only; FIFO rebuilt independently from paths",
+      "task_completeness_deadlines_and_official_input_identity_require_task_csv_and_verifier"
+    ],
+    "notes": [
+      "declared_exit_geometry_checked; dynamic_exit_availability_not_proven"
+    ],
+    "plan_csv": "plan.csv",
+    "stations": [
+      [
+        10,
+        10
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        14,
+        10
+      ],
+      [
+        14,
+        14
+      ],
+      [
+        18,
+        10
+      ],
+      [
+        18,
+        14
+      ],
+      [
+        22,
+        10
+      ],
+      [
+        22,
+        14
+      ]
+    ],
+    "station_ids": [
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "E7",
+      "E8"
+    ],
+    "vehicles_charged": [
+      "AGV001",
+      "AGV002",
+      "AGV003",
+      "AGV004",
+      "AGV005",
+      "AGV006",
+      "AGV007",
+      "AGV008",
+      "AGV009",
+      "AGV010",
+      "AGV011",
+      "AGV012",
+      "AGV013",
+      "AGV014",
+      "AGV015",
+      "AGV016"
+    ],
+    "charge_seconds": 24064,
+    "energy_charged_kwh": 53.446667,
+    "energy_work_kwh": 0.224444,
+    "energy_balance": [
+      {
+        "vehicle": "AGV001",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV002",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV003",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV004",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV005",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV006",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV007",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV008",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV009",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV010",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV011",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV012",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV013",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV014",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV015",
+        "initial_kwh": 0.6,
+        "work_kwh": 0.0005555555555555556,
+        "charge_kwh": 3.4002777777777777,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV016",
+        "initial_kwh": 0.72,
+        "work_kwh": 0.0008333333333333334,
+        "charge_kwh": 3.2805555555555554,
+        "final_kwh": 3.999722222222222,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV017",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.10666666666666667,
+        "charge_kwh": 0.0,
+        "final_kwh": 3.8933333333333335,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV018",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.10666666666666667,
+        "charge_kwh": 0.0,
+        "final_kwh": 3.8933333333333335,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV019",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV020",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV021",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV022",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV023",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV024",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV025",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV026",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV027",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV028",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV029",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV030",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV031",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV032",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV033",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV034",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV035",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV036",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV037",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV038",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV039",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV040",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV041",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV042",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV043",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV044",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV045",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV046",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV047",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV048",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV049",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV050",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV051",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV052",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV053",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV054",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV055",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV056",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV057",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV058",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV059",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV060",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV061",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV062",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV063",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV064",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV065",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV066",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV067",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV068",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV069",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV070",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV071",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV072",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV073",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV074",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV075",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV076",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV077",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV078",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV079",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV080",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV081",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV082",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV083",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV084",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV085",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV086",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV087",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV088",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV089",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV090",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV091",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV092",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV093",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV094",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV095",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV096",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV097",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV098",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV099",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      },
+      {
+        "vehicle": "AGV100",
+        "initial_kwh": 4.0,
+        "work_kwh": 0.0,
+        "charge_kwh": 0.0,
+        "final_kwh": 4.0,
+        "unmet_kwh": 0.0
+      }
+    ],
+    "dispatch_tasks_checked": 16,
+    "dispatch_soc_checks": 16,
+    "dispatch_min_margin": {
+      "tid": "Q208",
+      "vehicle": "AGV018",
+      "t": 2830,
+      "soc_kwh": 3.9066666666666667,
+      "required_kwh": 0.13527777777777777,
+      "margin_kwh": 3.7713888888888887,
+      "task_work_seconds": 38.0,
+      "d_cell": [
+        291,
+        194
+      ],
+      "nearest_station": "E8",
+      "nearest_charger": [
+        22,
+        14
+      ],
+      "d_to_nearest_charger_manhattan": 449
+    },
+    "reserve_rule": "actual_task_work_from_paths + min_manhattan_D_to_charger * work_kw; lower_bound_only",
+    "fifo_events": [
+      {
+        "station": "E1",
+        "vehicle": "AGV001",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          10,
+          11
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E1",
+        "vehicle": "AGV002",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          11,
+          11
+        ],
+        "slot_rank": 2,
+        "queued": true
+      },
+      {
+        "station": "E2",
+        "vehicle": "AGV003",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          14,
+          11
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E2",
+        "vehicle": "AGV004",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          15,
+          11
+        ],
+        "slot_rank": 2,
+        "queued": true
+      },
+      {
+        "station": "E3",
+        "vehicle": "AGV005",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          18,
+          11
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E3",
+        "vehicle": "AGV006",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          19,
+          11
+        ],
+        "slot_rank": 2,
+        "queued": true
+      },
+      {
+        "station": "E4",
+        "vehicle": "AGV007",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          22,
+          11
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E4",
+        "vehicle": "AGV008",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          23,
+          11
+        ],
+        "slot_rank": 2,
+        "queued": true
+      },
+      {
+        "station": "E5",
+        "vehicle": "AGV009",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          10,
+          15
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E5",
+        "vehicle": "AGV010",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          11,
+          15
+        ],
+        "slot_rank": 2,
+        "queued": true
+      },
+      {
+        "station": "E6",
+        "vehicle": "AGV011",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          14,
+          15
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E6",
+        "vehicle": "AGV012",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          15,
+          15
+        ],
+        "slot_rank": 2,
+        "queued": true
+      },
+      {
+        "station": "E7",
+        "vehicle": "AGV013",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          18,
+          15
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E7",
+        "vehicle": "AGV014",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          19,
+          15
+        ],
+        "slot_rank": 2,
+        "queued": true
+      },
+      {
+        "station": "E8",
+        "vehicle": "AGV015",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 2,
+        "charge_end_t": 1532,
+        "end_t": 1532,
+        "arrival_cell": [
+          22,
+          15
+        ],
+        "slot_rank": 1,
+        "queued": true
+      },
+      {
+        "station": "E8",
+        "vehicle": "AGV016",
+        "first_wait_t": 0,
+        "arrival_t": 0,
+        "charge_start_t": 1534,
+        "charge_end_t": 3010,
+        "end_t": 3010,
+        "arrival_cell": [
+          23,
+          15
+        ],
+        "slot_rank": 2,
+        "queued": true
+      }
+    ],
+    "vehicles": 100
+  },
+  "charge_receipts": [
+    {
+      "station": "E1",
+      "vehicle": "AGV001",
+      "assigned_station": "E1",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        10,
+        10
+      ],
+      "exit_cell": [
+        10,
+        9
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E1",
+      "vehicle": "AGV002",
+      "assigned_station": "E1",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        10,
+        10
+      ],
+      "exit_cell": [
+        9,
+        10
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E2",
+      "vehicle": "AGV003",
+      "assigned_station": "E2",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        14,
+        10
+      ],
+      "exit_cell": [
+        14,
+        9
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E2",
+      "vehicle": "AGV004",
+      "assigned_station": "E2",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        14,
+        10
+      ],
+      "exit_cell": [
+        13,
+        10
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E3",
+      "vehicle": "AGV005",
+      "assigned_station": "E3",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        18,
+        10
+      ],
+      "exit_cell": [
+        18,
+        9
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E3",
+      "vehicle": "AGV006",
+      "assigned_station": "E3",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        18,
+        10
+      ],
+      "exit_cell": [
+        17,
+        10
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E4",
+      "vehicle": "AGV007",
+      "assigned_station": "E4",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        22,
+        10
+      ],
+      "exit_cell": [
+        22,
+        9
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E4",
+      "vehicle": "AGV008",
+      "assigned_station": "E4",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        22,
+        10
+      ],
+      "exit_cell": [
+        21,
+        10
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E5",
+      "vehicle": "AGV009",
+      "assigned_station": "E5",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        10,
+        14
+      ],
+      "exit_cell": [
+        10,
+        13
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E5",
+      "vehicle": "AGV010",
+      "assigned_station": "E5",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        10,
+        14
+      ],
+      "exit_cell": [
+        9,
+        14
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E6",
+      "vehicle": "AGV011",
+      "assigned_station": "E6",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        14,
+        14
+      ],
+      "exit_cell": [
+        14,
+        13
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E6",
+      "vehicle": "AGV012",
+      "assigned_station": "E6",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        14,
+        14
+      ],
+      "exit_cell": [
+        13,
+        14
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E7",
+      "vehicle": "AGV013",
+      "assigned_station": "E7",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        18,
+        14
+      ],
+      "exit_cell": [
+        18,
+        13
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E7",
+      "vehicle": "AGV014",
+      "assigned_station": "E7",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        18,
+        14
+      ],
+      "exit_cell": [
+        17,
+        14
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E8",
+      "vehicle": "AGV015",
+      "assigned_station": "E8",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1,
+      "charge_start_t": 2,
+      "charge_end_t": 1532,
+      "full_t": 1532,
+      "leave_charger_t": 1533,
+      "leave_t": 1533,
+      "exit_arrive_t": 1533,
+      "charger": [
+        22,
+        14
+      ],
+      "exit_cell": [
+        22,
+        13
+      ],
+      "soc_start": 0.149931,
+      "soc_end": 0.999931
+    },
+    {
+      "station": "E8",
+      "vehicle": "AGV016",
+      "assigned_station": "E8",
+      "arrive_queue_t": 0,
+      "arrive_charger_t": 1533,
+      "charge_start_t": 1534,
+      "charge_end_t": 3010,
+      "full_t": 3010,
+      "leave_charger_t": 3011,
+      "leave_t": 3011,
+      "exit_arrive_t": 3011,
+      "charger": [
+        22,
+        14
+      ],
+      "exit_cell": [
+        21,
+        14
+      ],
+      "soc_start": 0.179861,
+      "soc_end": 0.999931
+    }
+  ],
+  "charge_blocked": [],
+  "decision_max_ms": 7.140700006857514,
+  "release_events": [
+    {
+      "time": 31,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 30,
+      "first_start": 31
+    },
+    {
+      "time": 430,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 430,
+      "first_start": 430
+    },
+    {
+      "time": 830,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 830,
+      "first_start": 830
+    },
+    {
+      "time": 1230,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 1230,
+      "first_start": 1230
+    },
+    {
+      "time": 1630,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 1630,
+      "first_start": 1630
+    },
+    {
+      "time": 2030,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 2030,
+      "first_start": 2030
+    },
+    {
+      "time": 2430,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 2430,
+      "first_start": 2430
+    },
+    {
+      "time": 2830,
+      "released": 2,
+      "assigned": 2,
+      "oldest": 2830,
+      "first_start": 2830
+    }
+  ],
+  "observed_events": [
+    {
+      "time": 30,
+      "count": 2
+    },
+    {
+      "time": 430,
+      "count": 2
+    },
+    {
+      "time": 830,
+      "count": 2
+    },
+    {
+      "time": 1230,
+      "count": 2
+    },
+    {
+      "time": 1630,
+      "count": 2
+    },
+    {
+      "time": 2030,
+      "count": 2
+    },
+    {
+      "time": 2430,
+      "count": 2
+    },
+    {
+      "time": 2830,
+      "count": 2
+    }
+  ],
+  "max_hold_s": 14,
+  "simulation_windows": [
+    {
+      "end": 600,
+      "elapsed_s": 0.02042380004422739,
+      "distance": 104,
+      "work_seconds": 208,
+      "served": 4
+    },
+    {
+      "end": 1200,
+      "elapsed_s": 0.01215219998266548,
+      "distance": 44,
+      "work_seconds": 96,
+      "served": 2
+    },
+    {
+      "end": 1800,
+      "elapsed_s": 0.012970699986908585,
+      "distance": 104,
+      "work_seconds": 208,
+      "served": 4
+    },
+    {
+      "end": 2400,
+      "elapsed_s": 0.008985000022221357,
+      "distance": 44,
+      "work_seconds": 96,
+      "served": 2
+    },
+    {
+      "end": 3000,
+      "elapsed_s": 0.014222999976482242,
+      "distance": 88,
+      "work_seconds": 192,
+      "served": 4
+    },
+    {
+      "end": 3600,
+      "elapsed_s": 0.005778899998404086,
+      "distance": 8,
+      "work_seconds": 8,
+      "served": 0
+    }
+  ],
+  "depreciation": 931.6666666666666,
+  "electricity": 0.17955555555555558,
+  "sha256": {
+    "赛题二_地图.json": "4e1a8d924fe23b6d85df8da989923cb2669c2158db203593d5cafd5aca38cc93",
+    "站点与等候区.csv": "b9d16443a2b63ac40c1bf888e0ae4dd42743e835563bdc1842df1b6bd4b483a4",
+    "车辆初态.csv": "5724d1fb8d25744439f8cfe21de9210dc7a3f9042e7fc8899123f5b200a513bc",
+    "专项搬运任务.csv": "101cc75ebd18b49723a120a64c1fae9d02d08c6e7c3164159e0646356c947872",
+    "plan.csv": "f0c5756f1cc19d94b9dca1a7dc62d42e57541347476b8713cd8921da4de4153d",
+    "paths.csv": "a49ddf0d73343e5a32b85952ec10dcf651cddf796e3345a948e880014795466c",
+    "fleet.csv": "ed4daca21f7fe2f1bfed0c2df57bf50d4633b2b9e11fc53cc5eda98a5672bf66",
+    "tasks.csv": "f15acf613da951abbafdf89b4d7b4e2a6a6ee4d268601ecea9c7597c14d42f40"
+  }
+}

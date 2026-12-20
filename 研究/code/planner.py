@@ -1452,7 +1452,8 @@ class Planner:
         if self.sipp_task_states > 0:
             task = getattr(self, "_active_task", None)
             if task is not None:
-                task_key = (task.tid, getattr(self, "_dispatch_round", 0))
+                # 在线修复仍属于同一次决策，共享原任务的搜索预算。
+                task_key = (task.tid, 0 if self.decision_time else getattr(self, "_dispatch_round", 0))
                 spent = self._sipp_task_spent.get(task_key, 0)
                 remaining = self.sipp_task_states - spent
                 if remaining <= 0:
@@ -1603,6 +1604,8 @@ class Planner:
                     return (a, b)
             return None
 
+        if t0 + h(start) + hold > horizon:
+            return None
         start_iv = containing(start, t0)
         if start_iv is None:
             return None
@@ -1683,10 +1686,13 @@ class Planner:
                     nstate = (nxt, nh, na, nb)
                     if arr >= best.get(nstate, horizon + 1):
                         continue
+                    remaining = h(nxt)
+                    if arr + remaining + hold > horizon:
+                        break
                     best[nstate] = arr
                     parent[(nstate, arr)] = (
                         (state, t), t, arr, extra, cur, nxt, hd, nh)
-                    heapq.heappush(heap, (arr + w * h(nxt), arr, nxt,
+                    heapq.heappush(heap, (arr + w * remaining, arr, nxt,
                                           nh, na, nb))
                     break
         self._sipp_last_states = explored

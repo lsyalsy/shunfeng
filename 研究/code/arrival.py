@@ -54,6 +54,7 @@ class ArrivalPlanner(Planner):
         self.flush_by = horizon
         self.fragmented = False
         self.recent_gaps = []
+        self._auction = None
 
     def prepare(self):
         if self._prepared:
@@ -64,6 +65,13 @@ class ArrivalPlanner(Planner):
             raise ValueError("缺少可用充电位，请检查地图和等候格，禁止静默拒绝全部任务")
         # 只预处理公开地图点位。没有未来 U-D 对应关系、任务密度或批次时间。
         points = sorted(self.Ucells)
+        if self.g.use_numba:
+            try:
+                from fast_kernels import auction
+                auction(np.zeros((2, 2), dtype=np.int64), 4)
+                self._auction = auction
+            except ImportError:
+                pass
         n = len(self.cars)
         def quota(i):
             return (n * i + len(points) // 2) // len(points)
@@ -116,11 +124,15 @@ class ArrivalPlanner(Planner):
                       if self.single_order_limit else 0)
             cost.append(eta + returned + excess + (eta > t.deadline) * self.horizon
                         + reserve * self.horizon)
+        budget = min(len(jobs) * len(homes), 8192)
+        if self._auction is not None:
+            winners = self._auction(np.asarray(cost, dtype=np.int64), budget)
+            return {jobs[j].tid: i for i, j in enumerate(winners) if j >= 0}
         prices = np.zeros(len(homes), dtype=np.int64)
         owner = {}
         queue = list(reversed(range(len(jobs))))
         # 竞价仅给出首选车，限制拥堵时反复加价的工作量，未中标任务仍走候选搜索。
-        for _ in range(min(len(jobs) * len(homes), 8192)):
+        for _ in range(budget):
             if not queue or len(owner) == len(homes):
                 break
             j = queue.pop()
@@ -163,10 +175,13 @@ class ArrivalPlanner(Planner):
                 self.fragmented = min(gap, median(self.recent_gaps)) < self.max_hold
             self.observed.append(dict(time=now, count=len(batch)))
             self.pending.extend(batch)
+            ready = np.array([max(now, c.t) for c in self.cars])
+            x, y = self._pos.T
             for t in batch:
                 lower = self.max_hold + self.rt["放笼耗时(秒)"] + int(self.fD[t.drop][t.pick])
+                earliest = int((ready + self.fU[t.pick][x, y]).min())
                 self.flush_by = min(self.flush_by, now + self.max_hold,
-                                    math.floor(t.deadline - lower) - self.max_hold)
+                                    now + math.floor(t.deadline - lower) - earliest - self.max_hold)
         if not self.pending or (self.fragmented and batch and not immediate and now < self.flush_by):
             return 0
         batch = sorted(self.pending, key=lambda t: t.tid)
@@ -176,6 +191,7 @@ class ArrivalPlanner(Planner):
         self.decision_time = now
         self.tasks = batch
         handling = min(self.rt["取笼耗时(秒)"].values()) + self.rt["放笼耗时(秒)"]
+        wait = median(max(0, c.t - now) for c in self.cars)
         for t in batch:
             duration = int(handling) + int(self.fD[t.drop][t.pick])
             self._tmin[t.tid] = duration
@@ -183,6 +199,11 @@ class ArrivalPlanner(Planner):
             bound = min(t.deadline, now + self.single_order_limit) if (
                 self.single_deadline_order and self.single_order_limit) else t.deadline
             self._must[t.tid] = bound - duration
+        # 典型排队时间超过一单服务时间时，先保紧单，其余短作业优先。
+        if wait > median(self._tmin[t.tid] for t in batch):
+            for t in batch:
+                if self._official_must[t.tid] > now + wait:
+                    self._must[t.tid] = now + wait + self._tmin[t.tid]
         start = time.perf_counter()
         self.preferred = self._match(batch)
         self.match_times.append((time.perf_counter()-start)*1000)
