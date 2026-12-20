@@ -438,6 +438,8 @@ def main():
             out.update(mode="offline-research" if args.offline_research else "arrival",
                        initial_max_ms=getattr(pl, "initial_max_ms", 0),
                        batch_match_max_ms=max(getattr(pl, "match_times", []), default=0),
+                       observed_events=getattr(pl, "observed", []),
+                       max_hold_s=getattr(pl, "max_hold", 0),
                        release_events=getattr(pl, "events", []))
             out.update(dict(
                 map=sc.name, case=args.case, agv=len(cars),

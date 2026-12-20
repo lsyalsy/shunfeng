@@ -14,7 +14,7 @@ DEFAULTS = dict(cycle_weight=1.0, urgent_wait_empty=120, urgent_wait_slack=300.0
                 spacetime_fallback=True, sipp_weight=2.0, sipp_time_ms=0,
                 sipp_max_states=2000, sipp_attempt_states=1000, sipp_task_states=2000,
                 single_order_limit=300, order="arrive_must", reserve_tail=False,
-                parking="density", single_deadline_order=True)
+                parking="density", single_deadline_order=True, home_near_fallback=True)
 
 
 def map_quota(points, n):
@@ -47,6 +47,13 @@ class ArrivalPlanner(Planner):
         self._seen = set()
         self._missed = []
         self._prepared = False
+        self.pending = []
+        self.observed = []
+        self.last_tick = -1
+        self.max_hold = int(min(self.rt["取笼耗时(秒)"].values()))
+        self.flush_by = horizon
+        self.fragmented = False
+        self.recent_gaps = []
 
     def prepare(self):
         if self._prepared:
@@ -112,7 +119,8 @@ class ArrivalPlanner(Planner):
         prices = np.zeros(len(homes), dtype=np.int64)
         owner = {}
         queue = list(reversed(range(len(jobs))))
-        for _ in range(len(jobs) * len(homes)):
+        # 竞价仅给出首选车，限制拥堵时反复加价的工作量，未中标任务仍走候选搜索。
+        for _ in range(min(len(jobs) * len(homes), 8192)):
             if not queue or len(owner) == len(homes):
                 break
             j = queue.pop()
@@ -128,9 +136,13 @@ class ArrivalPlanner(Planner):
         return {jobs[j].tid: i for i, j in owner.items()}
 
     def release(self, now, batch):
+        return self.observe(now, batch, immediate=True)
+
+    def observe(self, now, batch, *, immediate=False):
+        """逐秒接收，首个空闲秒合并派单，紧急单及等待上限触发提前派单。"""
         batch = list(batch)
-        if (not self._prepared or not batch or not 0 <= now <= self.horizon
-                or self.events and now <= self.decision_time):
+        if (not self._prepared or (immediate and not batch) or not 0 <= now <= self.horizon
+                or now <= self.last_tick):
             raise ValueError("批次为空、未初始化或仿真时钟非法")
         if any(math.ceil(t.arrive) != now for t in batch):
             raise ValueError("只允许在到达后的首个整数秒发布任务")
@@ -138,6 +150,29 @@ class ArrivalPlanner(Planner):
         if len(ids) != len(batch) or self._seen.intersection(ids):
             raise ValueError("重复发布任务")
         self._seen.update(ids)
+        self.last_tick = now
+        if batch:
+            # 冷启动时小批留出一秒观察，之后用最近一个取笼周期数量的样本
+            # 区分连续来单和稀疏来单，不读取下一批发布时间。
+            if not self.observed:
+                self.fragmented = len(batch) ** 2 < len(self.cars)
+            else:
+                gap = now - self.observed[-1]["time"]
+                self.recent_gaps.append(gap)
+                self.recent_gaps = self.recent_gaps[-max(1, self.max_hold):]
+                self.fragmented = min(gap, median(self.recent_gaps)) < self.max_hold
+            self.observed.append(dict(time=now, count=len(batch)))
+            self.pending.extend(batch)
+            for t in batch:
+                lower = self.max_hold + self.rt["放笼耗时(秒)"] + int(self.fD[t.drop][t.pick])
+                self.flush_by = min(self.flush_by, now + self.max_hold,
+                                    math.floor(t.deadline - lower) - self.max_hold)
+        if not self.pending or (self.fragmented and batch and not immediate and now < self.flush_by):
+            return 0
+        batch = sorted(self.pending, key=lambda t: t.tid)
+        self.pending = []
+        self.flush_by = self.horizon
+        ids = {t.tid for t in batch}
         self.decision_time = now
         self.tasks = batch
         handling = min(self.rt["取笼耗时(秒)"].values()) + self.rt["放笼耗时(秒)"]
@@ -159,6 +194,7 @@ class ArrivalPlanner(Planner):
         self._missed.extend(self.unserved)
         self.unserved = list(self._missed)
         self.events.append(dict(time=now, released=len(batch), assigned=done,
+                                oldest=min(math.ceil(t.arrive) for t in batch),
                                 first_start=min((r["start"] for r in assigned), default=None)))
         return done
 
@@ -173,7 +209,5 @@ def event_source(tasks, planner):
         schedule[at].append(task)
 
     def advance(t):
-        batch = schedule.pop(t, None)
-        if batch:
-            planner.release(t, batch)
+        planner.observe(t, schedule.pop(t, ()))
     return advance

@@ -81,7 +81,8 @@ def audit_runs(run, profiles, hashes):
             "charge_compliance", "cell_conflicts", "edge_conflicts", "errors",
             "attempt_p95_ms", "attempt_p99_ms", "task_round_step_max_ms",
             "min_soc_pct", "charge_seconds", "fail_reasons")},
-            **{k: m[k] for k in ("mode", "initial_max_ms", "release_events") if k in m}))
+            **{k: m[k] for k in ("mode", "initial_max_ms", "release_events",
+                                 "observed_events", "max_hold_s", "batch_match_max_ms") if k in m}))
     return rows, evidence
 
 

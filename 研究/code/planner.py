@@ -902,8 +902,16 @@ class Planner:
             return False
 
         pools: dict = {}
+        local_count = {}
         for car in self.cars:
             u = car.home_u
+            if self.parking_mode == "density":
+                # 只在近端布置与格点相邻方向数相当的车辆，余车保留初始位参与派单。
+                local_count[u] = local_count.get(u, 0) + 1
+                if local_count[u] > len(DIRS):
+                    car.home = car.pos
+                    used.add(car.pos)
+                    continue
             if u not in pools:
                 pools[u] = self._park_pool(u, side.get(u, 1), R)
             pool = pools[u]
@@ -916,6 +924,9 @@ class Planner:
                     if c not in used and c not in starts and not clash(c):
                         cell = c
                         break
+                if cell is None and self.parking_mode == "density":
+                    # 近端已满时留出间隔，避免把通道填成连续的停车带。
+                    cell = car.pos
                 if cell is None:
                     for c in pool:
                         if c not in used and c not in starts:
@@ -1953,7 +1964,7 @@ class Planner:
         U = task.pick
         out: dict = {}
         for ps in set(int(v) for v in self.rt["取笼耗时(秒)"].values()):
-            out[ps] = self._free_window(U, int(task.arrive), ps, -1)
+            out[ps] = self._free_window(U, max(self.decision_time, int(task.arrive)), ps, -1)
         return out
 
     def _candidates(self, task, limit: int | None = None,
@@ -2475,7 +2486,8 @@ class Planner:
                               max_wait=self.wait_return, tid=task.tid,
                               route_kind="return")
             if r is None:
-                if self.home_near_fallback and try_near():
+                if (self.home_near_fallback and (not self.decision_time or self._dispatch_round > 0)
+                        and try_near()):
                     self._stage("return_near_fallback",
                                 time.perf_counter() - _ts)
                 else:
@@ -2940,8 +2952,8 @@ class Planner:
             # 不跨到达批次；批内按最晚必须开始（含可选质量排序界）排序，
             # 优先级只用于同 must 的决胜，避免低优先级紧单被长期压后。
             pending = sorted(self.tasks,
-                             key=lambda t: (t.arrive, self._must[t.tid],
-                                            self._priority_rank(t), t.tid))
+                             key=lambda t: (max(t.arrive, self.decision_time), self._must[t.tid],
+                                            self._priority_rank(t), t.arrive, t.tid))
         else:
             # 滚动到达顺序：先按到达批次，批次内按截止余量与优先级。
             # 不把很远未来的紧急任务一次性提到当前，避免它们占住车辆和

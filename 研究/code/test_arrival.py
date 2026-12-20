@@ -13,6 +13,37 @@ from selftest import build
 
 
 class ArrivalTests(unittest.TestCase):
+    def test_rolling_wait_and_flush(self):
+        pl, tasks = self.make()
+        pl.observe(10, [tasks[0]])
+        pl.observe(11, [replace(tasks[1], arrive=11)])
+        self.assertEqual(len(pl.events), 0)
+        self.assertEqual(len(pl.pending), 2)
+        pl.observe(12, [replace(tasks[2], arrive=12)])
+        pl.observe(13, [])
+        self.assertEqual(pl.events[-1]["released"], 3)
+        self.assertGreaterEqual(pl.events[-1]["first_start"], 13)
+        m = dict(observed_events=pl.observed, max_hold_s=pl.max_hold, tasks=3,
+                 served=len(pl.plan_rows), release_events=pl.events)
+        self.assertTrue(releases_ok(m))
+        self.assertFalse(releases_ok(dict(m, max_hold_s=1)))
+        self.assertFalse(releases_ok(dict(m, observed_events=pl.observed[:-1])))
+
+    def test_urgent_order_breaks_hold(self):
+        pl, tasks = self.make()
+        pl.observe(10, [tasks[0]])
+        pl.observe(11, [replace(tasks[1], arrive=11, latest=50)])
+        self.assertFalse(pl.pending)
+        self.assertEqual(pl.events[-1]["time"], 11)
+
+    def test_stream_wait_bounded(self):
+        pl, jobs = self.make()
+        for t in range(10, 10 + pl.max_hold + 1):
+            pl.observe(t, [replace(jobs[1], tid=str(t), arrive=t, depart=550)])
+        self.assertEqual(len(pl.events), 1)
+        self.assertFalse(pl.pending)
+        self.assertEqual(pl.events[-1]["time"] - pl.events[-1]["oldest"], pl.max_hold)
+
     def make(self, **opts):
         sc, tasks = build()
         cars = [Car(i, vid, sc.kinds[i], sc.headings[i], sc.starts[i], 14400)

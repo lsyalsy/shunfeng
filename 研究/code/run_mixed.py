@@ -64,7 +64,8 @@ def run(base, out):
                       for k in ("served", "distance", "work_seconds")))
     rep.update(passed=passed, agv=len(cars), charge_audit=audit,
                charge_receipts=pl.charge_receipts, charge_blocked=pl.charge_blocked,
-               decision_max_ms=step, release_events=pl.events, simulation_windows=windows,
+               decision_max_ms=step, release_events=pl.events, observed_events=pl.observed,
+               max_hold_s=pl.max_hold, simulation_windows=windows,
                depreciation=dep, electricity=rep["energy_kwh"] * 0.8,
                sha256={p.name: sha256_file(p) for p in
                        (mp, station, src / "车辆初态.csv", src / "专项搬运任务.csv", plan, paths, fp, tp)})

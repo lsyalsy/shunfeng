@@ -1,0 +1,30 @@
+{
+  "agv": 300,
+  "served": 5195,
+  "tasks": 5195,
+  "window": 4501,
+  "late": 0,
+  "backlog_final": 0,
+  "cell_conflicts": 0,
+  "edge_conflicts": 0,
+  "checks": {
+    "trajectory": true,
+    "energy": true,
+    "charging": true,
+    "release": true,
+    "timing": true,
+    "window": true
+  },
+  "errors": [],
+  "initial_max_ms": 36.1523000174202,
+  "task_step_total_max_ms": 43.32550003891811,
+  "min_soc_pct": 40.097,
+  "case": "M20_4500",
+  "variant": "combined",
+  "seed": 161803,
+  "target": 4500,
+  "dataset_sha256": "b4129f515ce71b337d527b74baab55aa7da1abc845f5af4478d5a10614ed430b",
+  "passed": true,
+  "plan_sha256": "10e0b235833d2dba58b07ff2c402be3447c39608cde18a8a776851406ae85f4e",
+  "paths_sha256": "3b65aec3e04e8325eefb203693e6cf1d7ca0a8e1ef8f7eeaf8dd548b0ec25cdf"
+}

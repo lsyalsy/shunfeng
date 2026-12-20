@@ -87,7 +87,33 @@ def releases_ok(m):
         previous = t
         total += n
         done += k
-    return total == m.get("tasks") and done == m.get("served")
+    if total != m.get("tasks") or done != m.get("served"):
+        return False
+    if "observed_events" not in m and "max_hold_s" not in m:
+        return not any("oldest" in e for e in events)
+    seen, cap = m.get("observed_events"), m.get("max_hold_s")
+    if not isinstance(seen, list) or type(cap) is not int or cap < 0:
+        return False
+    pos, last = 0, -1
+    for group in events:
+        count = 0
+        while pos < len(seen):
+            item = seen[pos]
+            if not isinstance(item, dict):
+                return False
+            tick, size = item.get("time"), item.get("count")
+            if type(tick) is not int or tick <= last or type(size) is not int or size < 1:
+                return False
+            if tick > group["time"]:
+                break
+            if count == 0 and (tick != group.get("oldest") or group["time"] - tick > cap):
+                return False
+            last = tick
+            pos += 1
+            count += size
+        if count != group["released"]:
+            return False
+    return pos == len(seen)
 
 
 def windows_ok(metrics):
