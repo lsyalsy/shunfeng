@@ -408,6 +408,8 @@ class VerifierFaultTests(unittest.TestCase):
                     "--agv", "200", "--limit", "1",
                     "--tag", fake_args.tag, "--json", json_path, "--output-dir", d]
             with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(run_real, "dataset_identity",
+                                      return_value={"sha256": "test", "files": {}}), \
                     mock.patch.object(run_real, "find_base", return_value=d), \
                     mock.patch.object(run_real, "resolve_paths",
                                       return_value=("m", "t", "f")), \
@@ -422,6 +424,9 @@ class VerifierFaultTests(unittest.TestCase):
                     mock.patch("arrival.ArrivalPlanner", return_value=fake_pl), \
                     mock.patch.object(run_real, "write_plan"), \
                     mock.patch.object(run_real, "write_paths"), \
+                    mock.patch.object(run_real, "trajectory_identity",
+                                      return_value={"plan": {"sha256": "test", "path": "p"},
+                                                    "paths": {"sha256": "test", "path": "q"}}), \
                     mock.patch.object(run_real, "trajectory_identity",
                                       return_value={"plan": {"sha256": "test"},
                                                     "paths": {"sha256": "test"}}), \
@@ -456,7 +461,8 @@ class VerificationStateTests(unittest.TestCase):
             json_path = os.path.join(d, "metrics.json")
             fake_scene = type("Scene", (), dict(
                 name="M10", nx=3, ny=3, blocked=[], starts=[(0, 0)],
-                agv_id=["V001"], kinds=["omni"], headings=[0], soc0=[1.0]))()
+                agv_id=["V001"], kinds=["omni"], headings=[0], soc0=[1.0],
+                params={"满电容量(千瓦时)": 4.0}))()
             fake_grid = type("Grid", (), dict(
                 bfs_time=0, bfs_count=0, astar_count=0, astar_time=0,
                 local_cache_hits=0, local_cache_miss=0,
@@ -482,8 +488,11 @@ class VerificationStateTests(unittest.TestCase):
             tag = "M10_3000_200agv_research-verifygate_limit1"
             argv = ["run_real.py", "--map", "M10", "--case", "3000",
                     "--agv", "200", "--limit", "1",
+                    "--offline-research",
                     "--tag", tag, "--json", json_path]
             with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(run_real, "dataset_identity",
+                                      return_value={"sha256": "test", "files": {}}),\
                     mock.patch.object(run_real, "find_base", return_value=d), \
                     mock.patch.object(run_real, "resolve_paths",
                                       return_value=("m", "t", "f")), \
@@ -501,8 +510,10 @@ class VerificationStateTests(unittest.TestCase):
                                       return_value=fake_car), \
                     mock.patch.object(run_real, "Planner",
                                       return_value=fake_pl), \
+                    mock.patch("charge_audit.audit_paths", return_value={"passed": True, "errors": []}), \
                     mock.patch.object(run_real, "write_plan"), \
                     mock.patch.object(run_real, "write_paths"), \
+                    mock.patch.object(run_real, "trajectory_identity", return_value={}), \
                     mock.patch.object(run_real, "verify",
                                       return_value=rep), \
                     mock.patch.object(run_real, "OUT", d):
@@ -520,7 +531,8 @@ class VerificationStateTests(unittest.TestCase):
 
     def test_clean_verify_writes_passed_state(self):
         rc, saved = self.run_main([])
-        self.assertEqual(rc, 0)
+        # 此测试使用离线模拟，在线发布和计时验收仍应拒绝放行。
+        self.assertEqual(rc, 4)
         self.assertEqual(saved["verification_state"], "passed")
 
 
