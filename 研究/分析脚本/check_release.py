@@ -79,6 +79,11 @@ def load_metrics(path):
         return json.load(f)
 
 
+def verification_passed(metrics):
+    """只有显式通过才算已独立校验。"""
+    return metrics.get("verification_state") == "passed"
+
+
 def parse_version_text(text):
     values = {}
     for line in text.lstrip("\ufeff").splitlines():

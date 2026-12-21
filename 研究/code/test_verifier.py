@@ -446,6 +446,98 @@ class VerifierFaultTests(unittest.TestCase):
         self.assertIn("缺少 plan/paths", p.stdout)
 
 
+class VerificationStateTests(unittest.TestCase):
+    """校验失败必须写进 metrics，不能在 JSON 里留下假通过的 passed。"""
+
+    def run_main(self, errors):
+        import run_real
+        from unittest import mock
+        with tempfile.TemporaryDirectory(prefix="sf_real_state_") as d:
+            json_path = os.path.join(d, "metrics.json")
+            fake_scene = type("Scene", (), dict(
+                name="M10", nx=3, ny=3, blocked=[], starts=[(0, 0)],
+                agv_id=["V001"], kinds=["omni"], headings=[0], soc0=[1.0]))()
+            fake_grid = type("Grid", (), dict(
+                bfs_time=0, bfs_count=0, astar_count=0, astar_time=0,
+                local_cache_hits=0, local_cache_miss=0,
+                local_cache_evictions=0, local_cache_bytes=0))()
+            fake_car = type("Car", (), dict(
+                kind="omni", agv="V1", dist=0, work=0))()
+            fake_pl = type("Planner", (), dict(
+                prepare=lambda self: None,
+                dispatch=lambda self: 1,
+                step_ms=[], attempt_ms=[], fail_reasons={}, _legfail={},
+                plan_rows=[], unserved=[], stage_stats={}, stage_time={},
+                slow_steps=[], failure_trace={}, task_trace={},
+                path_cache_evictions=0, path_cache_hits=0,
+                field_cache_hits=0))()
+            rep = dict(
+                tasks=1, planned=1, served=1, window=0, warm=0, tail=0,
+                throughput=0, backlog_begin=0, backlog_end=0,
+                backlog_final=0, on_time=1, on_time_rate=1, late=0,
+                beyond_horizon=0, last_finish=1, distance=0,
+                work_seconds=0, energy_kwh=0, energy_checked=True,
+                min_soc_pct=100, charge_seconds=0, blocked_cells=0,
+                cell_conflicts=0, edge_conflicts=0, errors=errors)
+            tag = "M10_3000_200agv_research-verifygate_limit1"
+            argv = ["run_real.py", "--map", "M10", "--case", "3000",
+                    "--agv", "200", "--limit", "1",
+                    "--tag", tag, "--json", json_path]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(run_real, "find_base", return_value=d), \
+                    mock.patch.object(run_real, "resolve_paths",
+                                      return_value=("m", "t", "f")), \
+                    mock.patch.object(run_real.os.path, "exists",
+                                      return_value=True), \
+                    mock.patch.object(run_real, "load_map",
+                                      return_value=fake_scene), \
+                    mock.patch.object(run_real, "load_fleet",
+                                      return_value=fake_scene), \
+                    mock.patch.object(run_real, "load_tasks",
+                                      return_value=[]), \
+                    mock.patch.object(run_real, "Grid",
+                                      return_value=fake_grid), \
+                    mock.patch.object(run_real, "Car",
+                                      return_value=fake_car), \
+                    mock.patch.object(run_real, "Planner",
+                                      return_value=fake_pl), \
+                    mock.patch.object(run_real, "write_plan"), \
+                    mock.patch.object(run_real, "write_paths"), \
+                    mock.patch.object(run_real, "verify",
+                                      return_value=rep), \
+                    mock.patch.object(run_real, "OUT", d):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = run_real.main()
+            with open(json_path, encoding="utf-8") as f:
+                saved = json.load(f)
+        return rc, saved
+
+    def test_verify_errors_write_failed_state(self):
+        rc, saved = self.run_main(["synthetic verification error"])
+        self.assertEqual(rc, 2)
+        self.assertEqual(saved["verification_state"], "failed")
+        self.assertEqual(saved["errors"], ["synthetic verification error"])
+
+    def test_clean_verify_writes_passed_state(self):
+        rc, saved = self.run_main([])
+        self.assertEqual(rc, 0)
+        self.assertEqual(saved["verification_state"], "passed")
+
+
+class ReleaseVerificationGateTests(unittest.TestCase):
+    def test_missing_verification_state_is_not_pass(self):
+        gate_dir = os.path.abspath(os.path.join(HERE, "..", "分析脚本"))
+        if gate_dir not in sys.path:
+            sys.path.insert(0, gate_dir)
+        import check_release
+        self.assertTrue(check_release.verification_passed(
+            {"verification_state": "passed"}))
+        for metrics in ({}, {"verification_state": "failed"},
+                        {"verification_state": "skipped"},
+                        {"verification_state": "unavailable"}):
+            self.assertFalse(check_release.verification_passed(metrics), metrics)
+
+
 class ReleaseGateTests(unittest.TestCase):
     def test_official_tag_requires_official_n(self):
         for tag in ("M10_3000_153agv", "M10_3000_225agv_official",
