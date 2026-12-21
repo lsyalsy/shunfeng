@@ -355,8 +355,8 @@ def main():
         print(f"积压 期末(4200s)    : {b1}")
         print(f"积压 结束(4800s)    : {b2}")
         print(f"全部完成            : {len(fin)}/{len(tasks)}")
-        print(f"全程按时率          : {on_time}/{len(fin)} = "
-              f"{on_time / max(len(fin), 1):.2%}")
+        print(f"全任务按时完成率    : {on_time}/{len(tasks)} = "
+              f"{on_time / max(len(tasks), 1):.2%}")
         print(f"最长单笼耗时        : {single:.0f} s")
         print(f"最后放笼时刻        : {last} s")
         print(f"总行驶距离          : {dist:,} 米")
@@ -545,8 +545,8 @@ def main():
         print(f"积压 期末(4200s)    : {rep['backlog_end']}")
         print(f"积压 结束(4800s)    : {rep['backlog_final']}")
         print(f"全部完成            : {rep['served']}/{rep['tasks']}")
-        print(f"全程按时率          : {rep['on_time']}/{rep['served']} = "
-              f"{rep['on_time_rate']:.2%}（超时 {rep['late']}）")
+        print(f"全任务按时完成率    : {rep['on_time']}/{rep['tasks']} = "
+              f"{rep['on_time'] / max(rep['tasks'], 1):.2%}（超时 {rep['late']}）")
         print(f"最后放笼时刻        : {rep['last_finish']} s"
               f"（超出 4800s 的任务 {rep['beyond_horizon']} 单）")
         print(f"总行驶距离          : {rep['distance']:,} 米")

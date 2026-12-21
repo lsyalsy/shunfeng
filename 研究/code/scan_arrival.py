@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import csv
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -23,7 +24,9 @@ def solve(job):
            "--map", mp, "--case", level, "--agv", str(n), "--tag", label,
            "--output-dir", str(root), "--json", str(dest), "--target-window", level]
     with dest.with_suffix(".log").open("w", encoding="utf8") as log:
-        rc = subprocess.run(cmd, cwd=HERE, stdout=log, stderr=subprocess.STDOUT).returncode
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        rc = subprocess.run(cmd, cwd=HERE, stdout=log, stderr=subprocess.STDOUT,
+                            env=env).returncode
     if rc not in (0, 2, 4) or not dest.exists():
         raise RuntimeError(label)
     m = json.loads(dest.read_text(encoding="utf8"))
