@@ -440,6 +440,10 @@ def main():
                        batch_match_max_ms=max(getattr(pl, "match_times", []), default=0),
                        return_diversions=getattr(pl, "diversions", 0),
                        local_reassignments=getattr(pl, "reassignments", 0),
+                       pending_exchanges=getattr(pl, "exchanges", []),
+                       protected_orders=getattr(pl, "protected", 0),
+                       pickup_yields=getattr(pl, "yields", 0),
+                       early_flushes=getattr(pl, "early_flushes", 0),
                        observed_events=getattr(pl, "observed", []),
                        max_hold_s=getattr(pl, "max_hold", 0),
                        release_events=getattr(pl, "events", []))

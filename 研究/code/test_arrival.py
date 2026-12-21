@@ -13,6 +13,38 @@ from selftest import build
 
 
 class ArrivalTests(unittest.TestCase):
+    def test_pending_exchange_is_atomic_and_never_changes_started_jobs(self):
+        from unittest.mock import patch
+        from planner import Planner
+        pl, tasks = self.make()
+        pl.release(10, [tasks[0]])
+        urgent = replace(tasks[1], arrive=10, latest=110)
+        pl._official_must[urgent.tid] = 70
+        pl._tmin[urgent.tid] = 35
+        def state():
+            return ([(c.pos, c.t, c.head, c.jobs, c.soc, c.work, c.dist, list(c.segs))
+                     for c in pl.cars], set(pl.res.edges), dict(pl.res.park),
+                    {p: bytes(row) for p, row in pl.res.occ.items() if any(row)},
+                    [dict(r) for r in pl.plan_rows], pl._pos.tolist())
+        initial = state()
+        self.assertFalse(pl._swap_pending(urgent, 11))
+        with patch.object(Planner, "_candidates", return_value=[]):
+            self.assertFalse(pl._swap_pending(urgent, 10))
+        self.assertEqual(state(), initial)
+        self.assertTrue(pl._swap_pending(urgent, 10))
+        self.assertEqual(len(pl.exchanges), 1)
+        self.assertEqual({r["tid"] for r in pl.plan_rows}, {urgent.tid, tasks[0].tid})
+        self.assertEqual(sum(c.jobs for c in pl.cars), 2)
+        self.assertTrue(all(r["start"] >= 10 for r in pl.plan_rows))
+
+    def test_pressure_expires_without_future_observations(self):
+        for last, expected in ((9, 1), (0, 0)):
+            pl, tasks = self.make()
+            pl._last_pressure, pl._cycle = last, 5
+            pl.observe(10, [tasks[0]])
+            self.assertEqual(pl.early_flushes, expected)
+            self.assertEqual(len(pl.events), expected)
+
     def test_reassign_displaced_job_keeps_other_owners(self):
         pl, tasks = self.make()
         a, b, c = tasks[:3]

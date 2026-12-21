@@ -1474,10 +1474,15 @@ class Planner:
         if state_budget > 0:
             previous_state_budget = self.sipp_max_states
             self.sipp_max_states = min(previous_state_budget, state_budget)
+        previous_deadline = getattr(self, "_active_deadline", self.horizon)
+        if self.decision_time and latest_target is not None:
+            # 空驶到达后还须完成装卸和载货，不能把整单截止都给空驶搜索。
+            self._active_deadline = min(previous_deadline, latest_target + hold)
         try:
             sr = self._plan_leg_sipp(start, head, kind, me, target, t0, hold,
                                      route_kind=route_kind)
         finally:
+            self._active_deadline = previous_deadline
             if state_budget > 0:
                 self.sipp_max_states = previous_state_budget
         if task_key is not None:
@@ -1523,6 +1528,13 @@ class Planner:
         if cached is not None:
             self.safe_interval_cache_hits += 1
             return cached
+        # 已经过期的预约无需逐条扫描。occ 是所有车辆的并集，
+        # 只有全空时才能跳过区间索引，永久停车仍独立截断。
+        row = self.res.occ.get(cell)
+        if row is not None and row.find(b"\x01", start, horizon + 1) < 0:
+            p = self.res.park.get(cell)
+            end = min(horizon, p[1]-1) if p and p[0] != me else horizon
+            return [(start, end)] if start <= end else []
         blocked = []
         for a, b, other in self.res.interval_index.get(cell, ()):
             if b >= start and a <= horizon and other != me:
@@ -1557,7 +1569,7 @@ class Planner:
 
     def _plan_leg_sipp(self, start: Coord, head: int, kind: str, me: int,
                        target: Coord, t0: int, hold: int = 0,
-                       route_kind: str | None = None):
+                       route_kind: str | None = None, avoid_cell=None):
         """有界 SIPP：以 (cell, 安全区间, 朝向) 为状态。
 
         等待可以在同一安全区间内完成，因此不必逐秒扩展。转向占用当前格，
@@ -1650,6 +1662,8 @@ class Planner:
                 if not self.g.free[nx, ny]:
                     continue
                 nxt = (nx, ny)
+                if nxt == avoid_cell:
+                    continue
                 nh = hd
                 extra = 0
                 if kind == "diff" and nd != hd:

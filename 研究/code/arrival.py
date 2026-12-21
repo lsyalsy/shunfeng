@@ -67,6 +67,155 @@ class ArrivalPlanner(Planner):
         self._recovery = False
         self._cut_cache = {}
         self._recent_shortage = False
+        self._protected = set()
+        self._last_pressure = -math.inf
+        self._cycle = self.max_hold
+        self.protected = self.early_flushes = 0
+        self._released = {}
+        self.exchanges = []
+        self.yields = 0
+        self._issued = {}
+
+    def _clear_pickup(self, task, now):
+        """只改尚未执行的回程，给紧单保留连续取笼窗口。"""
+        u = task.pick
+        latest = self._official_must[task.tid]
+        earliest = min(max(now, c.t) + int(self.fU[u][c.pos]) for c in self.cars)
+        if not 0 <= latest - earliest <= self.max_hold:
+            return
+        hold = max(self.rt["取笼耗时(秒)"].values())
+        blockers = sorted({i for a, b, i in self.res.interval_index.get(u, ())
+                           if b >= earliest and a <= latest + hold})
+        # 让行共用一次路径搜索量，最多给两辆车各分一半。
+        if self.sipp_attempt_states < 2:
+            return
+        for i in blockers[:2]:
+            c = self.cars[i]
+            cut = self._return_cut(c)
+            if not cut or cut[1] == u or c.pos != c.home or c.t >= self.horizon:
+                continue
+            when, pos, head = cut
+            if not any(a > when and a <= latest + hold and b >= earliest
+                       and owner == i for a, b, owner in self.res.interval_index.get(u, ())):
+                continue
+            deadline = getattr(self, "_active_deadline", self.horizon)
+            cap = self.sipp_max_states
+            self.sipp_max_states = min(cap, self.sipp_attempt_states // 2)
+            self._active_deadline = min(self.horizon, c.t + self.max_hold)
+            saved = self._detach(c, cut)
+            ok = False
+            try:
+                route = self._plan_leg_sipp(pos, head, c.kind, i, c.home, when, avoid_cell=u)
+                if route is None:
+                    continue
+                occ, end, heading = route
+                if (not self._park_future_free(c.home, end, i)
+                        or c.soc - (end-when) < self._reserve_ws):
+                    continue
+                self.commit(c, occ, prev=(when, pos), me=i)
+                c.pos, c.t, c.head = c.home, end, heading
+                self.res.set_park(c.pos, i, end)
+                self._return_rows[i]["home_t"] = end
+                self._reservation_rev += 1
+                self.yields += 1
+                ok = True
+            finally:
+                self._active_deadline, self.sipp_max_states = deadline, cap
+                if not ok:
+                    self._restore_tail(c, cut, saved)
+
+    def _protect(self, batch, now):
+        """只保留没有一个取笼周期余量的紧单的竞价车。"""
+        self._protected.clear()
+        if not self.fragmented:
+            return
+        for t in batch:
+            i = self.preferred.get(t.tid)
+            if i is None:
+                continue
+            c = self.cars[i]
+            slack = self._official_must[t.tid] - max(now, c.t) - int(self.fU[t.pick][c.pos])
+            if slack <= self.max_hold:
+                self._protected.add(i)
+                self._clear_pickup(t, now)
+                self._must[t.tid] = min(self._must[t.tid], now + slack)
+                self.protected += 1
+
+    def _swap_pending(self, urgent, now):
+        """只撤回尚未出发的末单。两条实际任务链均成功才保留新方案。"""
+        options = []
+        for c in self.cars:
+            row = self._return_rows.get(c.i)
+            if (not row or row["start"] < now or row["home_t"] != c.t
+                    or c.pos != c.home or c.i in self.standby_cells
+                    or c.soc < self._reserve_ws):
+                continue
+            old = self._released[row["tid"]]
+            if old.deadline <= urgent.deadline:
+                continue
+            start = row["start"]
+            # 末单尚未出发，允许从前一单放笼后的在途回程直接接驳。
+            # 已执行前缀和任何取放、充电动作不可撤销。
+            k = bisect_right(c.segs, (start + 1,)) - 1
+            if k < 0:
+                continue
+            while k and c.segs[k][0] > now and c.segs[k][3] in ("move", "wait", "turn"):
+                k -= 1
+            a, b, pos, action, head = c.segs[k]
+            start = max(now, b if action not in ("wait", "move") else a)
+            if start > row["start"]:
+                continue
+            if action in ("turn", "charge") or b < start:
+                continue
+            eta = start + int(self.fU[urgent.pick][pos])
+            if eta <= self._official_must[urgent.tid]:
+                options.append((eta, -old.deadline, c.i, (start, pos, head), row, old))
+        trials = max(2, math.isqrt(len(self.cars)))
+        for _, _, i, cut, row, old in sorted(options)[:trials]:
+            if trials <= 0:
+                break
+            trials -= 1
+            c = self.cars[i]
+            saved = self._detach(c, cut)
+            c.jobs -= 1
+            success = False
+            created = False
+            try:
+                created = super().serve(c, urgent, self._u_free(urgent))
+                if not created:
+                    continue
+                new = self.plan_rows[-1]
+                pool = super()._candidates(old, math.isqrt(len(self.cars)), True)
+                for other in pool:
+                    if trials <= 0:
+                        break
+                    if other.soc < self._reserve_ws:
+                        continue
+                    trials -= 1
+                    if super().serve(other, old, self._u_free(old)):
+                        replacement = self.plan_rows.pop()
+                        self.exchanges.append(dict(time=now, urgent=urgent.tid,
+                            original=dict(row), replacement=dict(replacement)))
+                        row.update(replacement)
+                        if old.tid in self._issued:
+                            event, rows = self._issued[old.tid]
+                            event.setdefault("initial_first_start", event["first_start"])
+                            event["first_start"] = min(r["start"] for r in rows)
+                        self._return_rows[i] = new
+                        self._return_rows[other.i] = row
+                        success = True
+                        return True
+            finally:
+                if not success:
+                    if created:
+                        self.plan_rows.pop()
+                        self._detach(c, cut)
+                        self.standby_cells.pop(i, None)
+                        self._pos[i] = saved[0][1]
+                    else:
+                        c.jobs += 1
+                    self._restore_tail(c, cut, saved)
+        return False
 
     def _return_cut(self, car):
         row = self._return_rows.get(car.i)
@@ -89,6 +238,9 @@ class ArrivalPlanner(Planner):
 
     def _candidates(self, task, *args, **kw):
         pool = super()._candidates(task, *args, **kw)
+        if self._protected and self._dispatch_round == 0:
+            own = self.preferred.get(task.tid)
+            pool.sort(key=lambda c: c.i in self._protected and c.i != own)
         self._cuts = {}
         # 完整的同秒批次已有全批竞价。连续到达可能拆散竞争关系，
         # 因而额外检查紧单和长等待。普通批次只在缺车或修复时改派。
@@ -104,6 +256,8 @@ class ArrivalPlanner(Planner):
             return pool
         choices = []
         for car in self.cars:
+            if car.i in self._protected and car.i != self.preferred.get(task.tid):
+                continue
             cut = self._return_cut(car)
             if not cut:
                 continue
@@ -111,7 +265,10 @@ class ArrivalPlanner(Planner):
             eta = when + int(field[pos])
             if eta > latest or eta >= car.t + int(field[car.pos]):
                 continue
-            if pool and not self._dispatch_round and eta + self.max_hold >= best:
+            # 积压恢复期接受任何严格更早的接驳。正常负荷保留一个
+            # 取笼周期的余量，避免微小时间差导致过多跨区改派。
+            margin = 0 if self._recovery else self.max_hold
+            if pool and not self._dispatch_round and eta + margin >= best:
                 continue
             back = int(self.fD[task.drop][car.home])
             # 该车的驻点仍有未满足需求时，计入跨区借用的机会成本。
@@ -136,6 +293,7 @@ class ArrivalPlanner(Planner):
     def _rebalance(self, task, car):
         """实际承运车与竞价不同，只为受影响的未派订单补位。"""
         self._unused.discard(car.i)
+        self._protected.discard(self.preferred.get(task.tid))
         if not (self.fragmented or self._recovery):
             return
         previous = self.preferred.pop(task.tid, None)
@@ -154,7 +312,7 @@ class ArrivalPlanner(Planner):
             self._owners[winner] = displaced
             self.reassignments += 1
 
-    def _divert(self, car, task, cut):
+    def _detach(self, car, cut):
         when, pos, head = cut
         old = car.t, car.pos, car.head, car.soc, car.dist, car.work
         tail = []
@@ -173,25 +331,34 @@ class ArrivalPlanner(Planner):
         self.res.release_suffix(car.i, when, pos)
         self._empty_failure_cache.clear()
         self._failed_attempts.clear()
+        return old, tail
+
+    def _restore_tail(self, car, cut, saved):
+        old, tail = saved
+        when, pos, head = cut
+        occ = []
+        for a, b, cell, act, hd in reversed(tail):
+            lo = max(a, when + 1)
+            car.occupy(lo, b, cell, act, hd)
+            occ.extend((s, cell) for s in range(lo, b + 1))
+        self.res.add(occ, (when, pos), car.i)
+        car.t, car.pos, car.head, car.soc, car.dist, car.work = old
+        self.res.set_park(car.pos, car.i, car.t)
+        self._empty_failure_cache.clear()
+        self._failed_attempts.clear()
+
+    def _divert(self, car, task, cut):
+        saved = self._detach(car, cut)
         ok = False
         try:
             ok = super().serve(car, task, self._u_free(task))
             if ok:
-                self._return_rows[car.i]["home_t"] = when
+                self._return_rows[car.i]["home_t"] = cut[0]
                 self.diversions += 1
             return ok
         finally:
             if not ok:
-                occ = []
-                for a, b, cell, act, hd in reversed(tail):
-                    lo = max(a, when + 1)
-                    car.occupy(lo, b, cell, act, hd)
-                    occ.extend((s, cell) for s in range(lo, b + 1))
-                self.res.add(occ, (when, pos), car.i)
-                car.t, car.pos, car.head, car.soc, car.dist, car.work = old
-                self.res.set_park(car.pos, car.i, car.t)
-                self._empty_failure_cache.clear()
-                self._failed_attempts.clear()
+                self._restore_tail(car, cut, saved)
 
     def prepare(self):
         if self._prepared:
@@ -320,8 +487,14 @@ class ArrivalPlanner(Planner):
                 earliest = int((ready + self.fU[t.pick][x, y]).min())
                 self.flush_by = min(self.flush_by, now + self.max_hold,
                                     now + math.floor(t.deadline - lower) - earliest - self.max_hold)
-        if not self.pending or (self.fragmented and batch and not immediate and now < self.flush_by):
+        if not self.pending:
             return 0
+        if self.fragmented and batch and not immediate and now < self.flush_by:
+            # 一个完整周转周期内曾出现排队，目前半数车已可接单时，
+            # 立即消化回落期到达的任务，无需再等下一次空闲秒。
+            if now - self._last_pressure > self._cycle or np.median(ready) > now:
+                return 0
+            self.early_flushes += 1
         batch = sorted(self.pending, key=lambda t: t.tid)
         self.pending = []
         self.flush_by = self.horizon
@@ -345,6 +518,7 @@ class ArrivalPlanner(Planner):
                     self._must[t.tid] = now + wait + self._tmin[t.tid]
         start = time.perf_counter()
         self._bids = {}
+        self._released.update((t.tid, t) for t in batch)
         self._cut_cache.clear()
         self._unused = set(range(len(self.cars)))
         self._pressure = defaultdict(int)
@@ -354,11 +528,22 @@ class ArrivalPlanner(Planner):
             if car.t <= now + self.max_hold:
                 self._pressure[car.home_u] = max(0, self._pressure[car.home_u] - self.max_hold)
         self.preferred = self._match(batch)
+        self._protect(batch, now)
         self._owners = {i: tid for tid, i in self.preferred.items()}
         self.match_times.append((time.perf_counter()-start)*1000)
         before = len(self.plan_rows)
         done = self._dispatch_once(incremental=True)
+        if self.fragmented and not self._recovery and self.unserved:
+            for t in list(self.unserved):
+                started = time.perf_counter()
+                if self._swap_pending(t, now):
+                    done += 1
+                    self.unserved.remove(t)
+                self.task_step_ms[t.tid] += (time.perf_counter() - started) * 1000
         assigned = self.plan_rows[before:]
+        if wait > self.max_hold and assigned:
+            self._last_pressure = now
+            self._cycle = max(r["home_t"] - now for r in assigned)
         if any(row["tid"] not in ids or row["start"] < now for row in assigned):
             raise RuntimeError("计划越过发布时刻")
         # 排队消退就退出恢复模式，不让历史漏单永久改变调度。
@@ -368,6 +553,8 @@ class ArrivalPlanner(Planner):
         self.events.append(dict(time=now, released=len(batch), assigned=done,
                                 oldest=min(math.ceil(t.arrive) for t in batch),
                                 first_start=min((r["start"] for r in assigned), default=None)))
+        for r in assigned:
+            self._issued[r["tid"]] = (self.events[-1], assigned)
         return done
 
 
