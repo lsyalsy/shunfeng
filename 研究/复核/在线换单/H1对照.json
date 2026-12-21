@@ -1,0 +1,828 @@
+{
+  "sources": {
+    "planner.py": "37fd718cd41dda7dea0374654ec6c31b3fed17838a276b1b5b04aaaf6beda353",
+    "arrival.py": "239cd770dd62839d53738508513ece4d0fb9946b522e7836b14ea815f330a703",
+    "pair_probe.py": "e272382310932b2b4164425c4d55d1feeed1fc7d3419a28fff69c55597b34f69",
+    "replay_pair.py": "5f6370defa8ec29cc135052ee6455f9bd6a932dfd001179a3b1f88b031ad404d"
+  },
+  "results": [
+    {
+      "label": "high",
+      "case": "M10_6000",
+      "variant": "official",
+      "seed": null,
+      "read": {
+        "tasks": 6695,
+        "agv": 200,
+        "served": 5756,
+        "window": 4991,
+        "backlog_begin": 36,
+        "backlog_end": 1045,
+        "backlog_final": 939,
+        "max_single_cage": 442.0,
+        "late": 0,
+        "distance": 641962,
+        "work_seconds": 811748,
+        "cell_conflicts": 0,
+        "edge_conflicts": 0,
+        "energy_checked": true,
+        "checks": {
+          "trajectory": false,
+          "energy": true,
+          "charging": true,
+          "release": true,
+          "timing": true,
+          "window": false
+        },
+        "solve_s": 31.7336573000066,
+        "task_step_total_max_ms": 56.41970003489405,
+        "batch_match_max_ms": 17.461499955970794,
+        "dataset_sha256": "3fb810b3bc13aa62ee4f7ae953bbceb4fc8074638373b802cfdf400b0eed6c95",
+        "plan_sha256": "469d5e01f98ca604b501aad95d5695786729570f7624ee729ddb82afe7eea047",
+        "paths_sha256": "b02e7229091ca0810edad19cbf040a7b7efae8e3be56e1e8e0aec5c8ddb69b61",
+        "batches": 77,
+        "compared": 5,
+        "both_planned": 3,
+        "predicted_reasons": {
+          "delays_order": 1,
+          "prefix_changed": 1
+        },
+        "reasons": {
+          "no_eligible_pair": 29,
+          "delays_order": 2,
+          "baseline_unconfirmed": 13,
+          "path_failed": 2,
+          "prefix_changed": 30,
+          "deadline_margin": 1
+        },
+        "original_failed": {
+          "path_failed": 3,
+          "not_first_choice": 10
+        },
+        "peak_combined_ms": 47.78459999943152,
+        "probe_total_ms": 321.2209999910556,
+        "probe_median_ms": 3.6723000230267644,
+        "probe_max_ms": 15.225599985569715,
+        "local_savings": 0,
+        "candidates": []
+      }
+    },
+    {
+      "label": "mirror",
+      "case": "M05_4500",
+      "variant": "mirror",
+      "seed": 314159,
+      "read": {
+        "tasks": 5195,
+        "agv": 200,
+        "served": 5195,
+        "window": 4499,
+        "backlog_begin": 39,
+        "backlog_end": 40,
+        "backlog_final": 0,
+        "max_single_cage": 277.0,
+        "late": 0,
+        "distance": 575194,
+        "work_seconds": 729144,
+        "cell_conflicts": 0,
+        "edge_conflicts": 0,
+        "energy_checked": true,
+        "checks": {
+          "trajectory": true,
+          "energy": true,
+          "charging": true,
+          "release": true,
+          "timing": true,
+          "window": false
+        },
+        "solve_s": 11.581822100037243,
+        "task_step_total_max_ms": 15.341099991928786,
+        "batch_match_max_ms": 10.547400044742972,
+        "dataset_sha256": "d2f1d447ee13c82bc861a7ec9d65fd393fafec76f65de80ffde46d07a2ba8181",
+        "plan_sha256": "7e966a9badef988ab5e4ebbc1a8e431f29e734b0949a81f60434ee721b623faf",
+        "paths_sha256": "80838299395ae1ba9a6a2ddc93d66c7930cfb65115b3591fc934352051292ed2",
+        "batches": 77,
+        "compared": 31,
+        "both_planned": 18,
+        "predicted_reasons": {
+          "baseline_unconfirmed": 5
+        },
+        "reasons": {
+          "no_eligible_pair": 22,
+          "candidate": 1,
+          "deadline_margin": 14,
+          "path_failed": 13,
+          "baseline_unconfirmed": 24,
+          "delays_order": 3
+        },
+        "original_failed": {
+          "path_failed": 24
+        },
+        "peak_combined_ms": 23.60159991076216,
+        "probe_total_ms": 568.013999669347,
+        "probe_median_ms": 6.559899949934334,
+        "probe_max_ms": 17.456699977628887,
+        "local_savings": 2,
+        "candidates": [
+          {
+            "now": 660,
+            "horizon": 737.0,
+            "reason": "candidate",
+            "tasks": [
+              "T00401",
+              "T00402"
+            ],
+            "estimates": [
+              {
+                "lower": [
+                  726,
+                  743
+                ],
+                "finish": [
+                  726,
+                  760
+                ],
+                "slack": 80.0,
+                "count": 1,
+                "seconds": 263
+              },
+              {
+                "lower": [
+                  726,
+                  743
+                ],
+                "finish": [
+                  726,
+                  760
+                ],
+                "slack": 80.0,
+                "count": 1,
+                "seconds": 263
+              }
+            ],
+            "rank_ms": 2.9717000434175134,
+            "original": {
+              "rows": [
+                {
+                  "agv": "V084",
+                  "tid": "T00401",
+                  "start": 660,
+                  "pick": 663,
+                  "finish": 726,
+                  "home_t": 766
+                },
+                {
+                  "agv": "V086",
+                  "tid": "T00402",
+                  "start": 677,
+                  "pick": 682,
+                  "finish": 764,
+                  "home_t": 823
+                }
+              ],
+              "states": 0,
+              "finish": [
+                726,
+                764
+              ],
+              "slack": 76.0,
+              "path_sha256": "9de5ffb773d48bf57d18a6560b1004a1c1571ca4f4934284a5729f2a03dc04b9",
+              "margin": 60.0,
+              "age": 104.0,
+              "count": 1,
+              "work": 252,
+              "seconds": 269
+            },
+            "swapped": {
+              "rows": [
+                {
+                  "agv": "V086",
+                  "tid": "T00401",
+                  "start": 660,
+                  "pick": 663,
+                  "finish": 726,
+                  "home_t": 768
+                },
+                {
+                  "agv": "V084",
+                  "tid": "T00402",
+                  "start": 677,
+                  "pick": 680,
+                  "finish": 762,
+                  "home_t": 819
+                }
+              ],
+              "states": 0,
+              "finish": [
+                726,
+                762
+              ],
+              "slack": 78.0,
+              "path_sha256": "c100bc6fb41fa6d57d17d8431997eada103d23a706e6d12cb508797dd460d1d6",
+              "margin": 62.0,
+              "age": 102.0,
+              "count": 1,
+              "work": 250,
+              "seconds": 267
+            },
+            "extra_seconds": -2,
+            "saved": [
+              0,
+              2
+            ],
+            "trial_ms": 9.858300036285073,
+            "matches": true,
+            "ms": 12.830000079702586,
+            "task_ms": 10.880300018470734,
+            "combined_ms": 17.85190001828596
+          }
+        ]
+      },
+      "experiment": {
+        "tasks": 5195,
+        "agv": 200,
+        "served": 5195,
+        "window": 4499,
+        "backlog_begin": 39,
+        "backlog_end": 40,
+        "backlog_final": 0,
+        "max_single_cage": 277.0,
+        "late": 0,
+        "distance": 575192,
+        "work_seconds": 729142,
+        "cell_conflicts": 0,
+        "edge_conflicts": 0,
+        "energy_checked": true,
+        "checks": {
+          "trajectory": true,
+          "energy": true,
+          "charging": true,
+          "release": true,
+          "timing": true,
+          "window": false
+        },
+        "solve_s": 11.373706000042148,
+        "task_step_total_max_ms": 16.94529998349026,
+        "batch_match_max_ms": 8.803299977444112,
+        "dataset_sha256": "d2f1d447ee13c82bc861a7ec9d65fd393fafec76f65de80ffde46d07a2ba8181",
+        "plan_sha256": "528f7db8368423f6c683533eb0c3d117c26ac865b2e7b8a98cb8772e9821e4d5",
+        "paths_sha256": "143f8196581a5ffef11ac3f4f763fd499fe71ba7e91f575b9b4a969fd2d28925",
+        "batches": 77,
+        "compared": 31,
+        "both_planned": 18,
+        "predicted_reasons": {
+          "baseline_unconfirmed": 5
+        },
+        "reasons": {
+          "no_eligible_pair": 22,
+          "candidate": 1,
+          "deadline_margin": 14,
+          "path_failed": 13,
+          "baseline_unconfirmed": 24,
+          "delays_order": 3
+        },
+        "original_failed": {
+          "path_failed": 24
+        },
+        "peak_combined_ms": 24.562500009778887,
+        "probe_total_ms": 548.655999766197,
+        "probe_median_ms": 6.240200076717883,
+        "probe_max_ms": 18.033700063824654,
+        "local_savings": 2,
+        "candidates": [
+          {
+            "now": 660,
+            "horizon": 737.0,
+            "reason": "candidate",
+            "tasks": [
+              "T00401",
+              "T00402"
+            ],
+            "estimates": [
+              {
+                "lower": [
+                  726,
+                  743
+                ],
+                "finish": [
+                  726,
+                  760
+                ],
+                "slack": 80.0,
+                "count": 1,
+                "seconds": 263
+              },
+              {
+                "lower": [
+                  726,
+                  743
+                ],
+                "finish": [
+                  726,
+                  760
+                ],
+                "slack": 80.0,
+                "count": 1,
+                "seconds": 263
+              }
+            ],
+            "rank_ms": 2.7721000369638205,
+            "original": {
+              "rows": [
+                {
+                  "agv": "V084",
+                  "tid": "T00401",
+                  "start": 660,
+                  "pick": 663,
+                  "finish": 726,
+                  "home_t": 766
+                },
+                {
+                  "agv": "V086",
+                  "tid": "T00402",
+                  "start": 677,
+                  "pick": 682,
+                  "finish": 764,
+                  "home_t": 823
+                }
+              ],
+              "states": 0,
+              "finish": [
+                726,
+                764
+              ],
+              "slack": 76.0,
+              "path_sha256": "9de5ffb773d48bf57d18a6560b1004a1c1571ca4f4934284a5729f2a03dc04b9",
+              "margin": 60.0,
+              "age": 104.0,
+              "count": 1,
+              "work": 252,
+              "seconds": 269
+            },
+            "swapped": {
+              "rows": [
+                {
+                  "agv": "V086",
+                  "tid": "T00401",
+                  "start": 660,
+                  "pick": 663,
+                  "finish": 726,
+                  "home_t": 768
+                },
+                {
+                  "agv": "V084",
+                  "tid": "T00402",
+                  "start": 677,
+                  "pick": 680,
+                  "finish": 762,
+                  "home_t": 819
+                }
+              ],
+              "states": 0,
+              "finish": [
+                726,
+                762
+              ],
+              "slack": 78.0,
+              "path_sha256": "c100bc6fb41fa6d57d17d8431997eada103d23a706e6d12cb508797dd460d1d6",
+              "margin": 62.0,
+              "age": 102.0,
+              "count": 1,
+              "work": 250,
+              "seconds": 267
+            },
+            "extra_seconds": -2,
+            "saved": [
+              0,
+              2
+            ],
+            "trial_ms": 9.998999943491071,
+            "experiment": true,
+            "matches": true,
+            "ms": 12.771099980454892,
+            "task_ms": 11.329500004649162,
+            "combined_ms": 18.21360003668815
+          }
+        ]
+      },
+      "earlier": 1,
+      "later": 0,
+      "net_earlier_seconds": 2,
+      "lost": 0,
+      "gained": 0
+    },
+    {
+      "label": "mixed",
+      "case": "M10_4500",
+      "variant": "combined",
+      "seed": 472931,
+      "read": {
+        "tasks": 5195,
+        "agv": 200,
+        "served": 5195,
+        "window": 4498,
+        "backlog_begin": 38,
+        "backlog_end": 40,
+        "backlog_final": 0,
+        "max_single_cage": 429.0,
+        "late": 0,
+        "distance": 585996,
+        "work_seconds": 740894,
+        "cell_conflicts": 0,
+        "edge_conflicts": 0,
+        "energy_checked": true,
+        "checks": {
+          "trajectory": true,
+          "energy": true,
+          "charging": true,
+          "release": true,
+          "timing": true,
+          "window": false
+        },
+        "solve_s": 11.60700530000031,
+        "task_step_total_max_ms": 19.04300000751391,
+        "batch_match_max_ms": 13.711599982343614,
+        "dataset_sha256": "515a7829607fc8afde7983b9dbdfc1fad3d233e7a2a7e76d197e81252db80867",
+        "plan_sha256": "5f687c56d8baa02475318104cbab8eb70e7bb9ec87dc83bdb1392f96b7412ac3",
+        "paths_sha256": "dc24863a7b85906cd71ee1f751fd90e2c138a4098778b33d65f0c9a9157a6b85",
+        "batches": 99,
+        "compared": 29,
+        "both_planned": 17,
+        "predicted_reasons": {
+          "baseline_unconfirmed": 3,
+          "delays_order": 1,
+          "deadline_margin": 1,
+          "candidate": 1
+        },
+        "reasons": {
+          "no_eligible_pair": 40,
+          "deadline_margin": 11,
+          "baseline_unconfirmed": 29,
+          "delays_order": 5,
+          "path_failed": 12,
+          "prefix_changed": 1,
+          "candidate": 1
+        },
+        "original_failed": {
+          "path_failed": 29
+        },
+        "peak_combined_ms": 22.066700039431453,
+        "probe_total_ms": 547.2070999676362,
+        "probe_median_ms": 3.9379000081680715,
+        "probe_max_ms": 16.07670000521466,
+        "local_savings": 4,
+        "candidates": [
+          {
+            "now": 4250,
+            "horizon": 4327.5,
+            "reason": "candidate",
+            "tasks": [
+              "订单004898",
+              "订单004897"
+            ],
+            "estimates": [
+              {
+                "lower": [
+                  4326,
+                  4309
+                ],
+                "finish": [
+                  4326,
+                  4328
+                ],
+                "slack": 232.0,
+                "count": 1,
+                "seconds": 237
+              },
+              {
+                "lower": [
+                  4324,
+                  4311
+                ],
+                "finish": [
+                  4324,
+                  4326
+                ],
+                "slack": 234.0,
+                "count": 2,
+                "seconds": 233
+              }
+            ],
+            "rank_ms": 0.6077999714761972,
+            "original": {
+              "rows": [
+                {
+                  "agv": "V163",
+                  "tid": "订单004898",
+                  "start": 4250,
+                  "pick": 4253,
+                  "finish": 4328,
+                  "home_t": 4378
+                },
+                {
+                  "agv": "V003",
+                  "tid": "订单004897",
+                  "start": 4269,
+                  "pick": 4270,
+                  "finish": 4330,
+                  "home_t": 4365
+                }
+              ],
+              "states": 0,
+              "finish": [
+                4328,
+                4330
+              ],
+              "slack": 230.0,
+              "path_sha256": "19ceb73ef259cef49d672e28fc9f4a8dbd5071220bdc078be1629aaaad8b9b66",
+              "margin": 214.0,
+              "age": 80.0,
+              "count": 0,
+              "work": 224,
+              "seconds": 243
+            },
+            "swapped": {
+              "rows": [
+                {
+                  "agv": "V003",
+                  "tid": "订单004898",
+                  "start": 4250,
+                  "pick": 4251,
+                  "finish": 4326,
+                  "home_t": 4376
+                },
+                {
+                  "agv": "V163",
+                  "tid": "订单004897",
+                  "start": 4265,
+                  "pick": 4268,
+                  "finish": 4328,
+                  "home_t": 4363
+                }
+              ],
+              "states": 0,
+              "finish": [
+                4326,
+                4328
+              ],
+              "slack": 232.0,
+              "path_sha256": "bad6e1e8839303b9535109b94c11237fe69eba65f4820a92564efbb3d035ceb7",
+              "margin": 216.0,
+              "age": 78.0,
+              "count": 1,
+              "work": 224,
+              "seconds": 239
+            },
+            "extra_seconds": -4,
+            "saved": [
+              2,
+              2
+            ],
+            "trial_ms": 8.87029996374622,
+            "matches": true,
+            "ms": 9.478099935222417,
+            "task_ms": 10.356699989642948,
+            "combined_ms": 11.487299925647676
+          }
+        ]
+      },
+      "experiment": {
+        "tasks": 5195,
+        "agv": 200,
+        "served": 5195,
+        "window": 4498,
+        "backlog_begin": 38,
+        "backlog_end": 40,
+        "backlog_final": 0,
+        "max_single_cage": 429.0,
+        "late": 0,
+        "distance": 585996,
+        "work_seconds": 740894,
+        "cell_conflicts": 0,
+        "edge_conflicts": 0,
+        "energy_checked": true,
+        "checks": {
+          "trajectory": true,
+          "energy": true,
+          "charging": true,
+          "release": true,
+          "timing": true,
+          "window": false
+        },
+        "solve_s": 11.90374249999877,
+        "task_step_total_max_ms": 19.611300027463585,
+        "batch_match_max_ms": 9.021900012157857,
+        "dataset_sha256": "515a7829607fc8afde7983b9dbdfc1fad3d233e7a2a7e76d197e81252db80867",
+        "plan_sha256": "6545e7be8dde9c13f039b6ab24f9d30e6cceea1cc62b3062a6bf20e8d207a1d5",
+        "paths_sha256": "fc48e39fa42a77f58134ce5d188fea43e3224f3a66696f62d9625445e49f48d5",
+        "batches": 99,
+        "compared": 29,
+        "both_planned": 17,
+        "predicted_reasons": {
+          "baseline_unconfirmed": 3,
+          "delays_order": 1,
+          "deadline_margin": 1,
+          "candidate": 1
+        },
+        "reasons": {
+          "no_eligible_pair": 40,
+          "deadline_margin": 11,
+          "baseline_unconfirmed": 29,
+          "delays_order": 5,
+          "path_failed": 12,
+          "prefix_changed": 1,
+          "candidate": 1
+        },
+        "original_failed": {
+          "path_failed": 29
+        },
+        "peak_combined_ms": 22.74580002995208,
+        "probe_total_ms": 567.2224999289028,
+        "probe_median_ms": 4.030199954286218,
+        "probe_max_ms": 17.545600014273077,
+        "local_savings": 4,
+        "candidates": [
+          {
+            "now": 4250,
+            "horizon": 4327.5,
+            "reason": "candidate",
+            "tasks": [
+              "订单004898",
+              "订单004897"
+            ],
+            "estimates": [
+              {
+                "lower": [
+                  4326,
+                  4309
+                ],
+                "finish": [
+                  4326,
+                  4328
+                ],
+                "slack": 232.0,
+                "count": 1,
+                "seconds": 237
+              },
+              {
+                "lower": [
+                  4324,
+                  4311
+                ],
+                "finish": [
+                  4324,
+                  4326
+                ],
+                "slack": 234.0,
+                "count": 2,
+                "seconds": 233
+              }
+            ],
+            "rank_ms": 0.6503000040538609,
+            "original": {
+              "rows": [
+                {
+                  "agv": "V163",
+                  "tid": "订单004898",
+                  "start": 4250,
+                  "pick": 4253,
+                  "finish": 4328,
+                  "home_t": 4378
+                },
+                {
+                  "agv": "V003",
+                  "tid": "订单004897",
+                  "start": 4269,
+                  "pick": 4270,
+                  "finish": 4330,
+                  "home_t": 4365
+                }
+              ],
+              "states": 0,
+              "finish": [
+                4328,
+                4330
+              ],
+              "slack": 230.0,
+              "path_sha256": "19ceb73ef259cef49d672e28fc9f4a8dbd5071220bdc078be1629aaaad8b9b66",
+              "margin": 214.0,
+              "age": 80.0,
+              "count": 0,
+              "work": 224,
+              "seconds": 243
+            },
+            "swapped": {
+              "rows": [
+                {
+                  "agv": "V003",
+                  "tid": "订单004898",
+                  "start": 4250,
+                  "pick": 4251,
+                  "finish": 4326,
+                  "home_t": 4376
+                },
+                {
+                  "agv": "V163",
+                  "tid": "订单004897",
+                  "start": 4265,
+                  "pick": 4268,
+                  "finish": 4328,
+                  "home_t": 4363
+                }
+              ],
+              "states": 0,
+              "finish": [
+                4326,
+                4328
+              ],
+              "slack": 232.0,
+              "path_sha256": "bad6e1e8839303b9535109b94c11237fe69eba65f4820a92564efbb3d035ceb7",
+              "margin": 216.0,
+              "age": 78.0,
+              "count": 1,
+              "work": 224,
+              "seconds": 239
+            },
+            "extra_seconds": -4,
+            "saved": [
+              2,
+              2
+            ],
+            "trial_ms": 9.563600004184991,
+            "experiment": true,
+            "matches": true,
+            "ms": 10.213900008238852,
+            "task_ms": 10.88690001051873,
+            "combined_ms": 12.088200019206852
+          }
+        ]
+      },
+      "earlier": 2,
+      "later": 0,
+      "net_earlier_seconds": 4,
+      "lost": 0,
+      "gained": 0
+    },
+    {
+      "label": "passed",
+      "case": "M20_4500",
+      "variant": "mirror",
+      "seed": 314159,
+      "read": {
+        "tasks": 5195,
+        "agv": 200,
+        "served": 5195,
+        "window": 4500,
+        "backlog_begin": 39,
+        "backlog_end": 39,
+        "backlog_final": 0,
+        "max_single_cage": 306.0,
+        "late": 0,
+        "distance": 602513,
+        "work_seconds": 760517,
+        "cell_conflicts": 0,
+        "edge_conflicts": 0,
+        "energy_checked": true,
+        "checks": {
+          "trajectory": true,
+          "energy": true,
+          "charging": true,
+          "release": true,
+          "timing": true,
+          "window": true
+        },
+        "solve_s": 13.305172099964693,
+        "task_step_total_max_ms": 31.371899996884167,
+        "batch_match_max_ms": 9.12509998306632,
+        "dataset_sha256": "45c032e6c80e6f9f23ef10777364a8955cde1117a149f3f12c724531dcb42ed2",
+        "plan_sha256": "0ab3ad2099685ee904dfb72066f3ac0f0690f0c93690c382d6f19c6da274da68",
+        "paths_sha256": "f342e943400be65606537adb91c90b47a6ce47e91bfe43ff3660b3ddbfd9f86f",
+        "batches": 77,
+        "compared": 20,
+        "both_planned": 12,
+        "predicted_reasons": {
+          "baseline_unconfirmed": 9,
+          "deadline_margin": 2,
+          "path_failed": 2
+        },
+        "reasons": {
+          "no_eligible_pair": 18,
+          "baseline_unconfirmed": 39,
+          "path_failed": 8,
+          "deadline_margin": 7,
+          "delays_order": 5
+        },
+        "original_failed": {
+          "path_failed": 38,
+          "not_first_choice": 1
+        },
+        "peak_combined_ms": 24.88790004281327,
+        "probe_total_ms": 472.4822000716813,
+        "probe_median_ms": 4.731699998956174,
+        "probe_max_ms": 17.42200000444427,
+        "local_savings": 0,
+        "candidates": []
+      }
+    }
+  ]
+}

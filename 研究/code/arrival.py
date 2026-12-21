@@ -35,7 +35,10 @@ def map_quota(points, n):
 
 
 class ArrivalPlanner(Planner):
-    def __init__(self, scene, grid, cars, *, horizon=4800, log=print, **opts):
+    def __init__(self, scene, grid, cars, *, horizon=4800, log=print, pair_probe=None, **opts):
+        if pair_probe is not None:
+            from pair_probe import PairProbe
+            self._pair_probe = PairProbe(pair_probe)
         unsupported = set(opts) - set(DEFAULTS)
         if unsupported:
             raise ValueError(f"逐批模式不支持以下离线参数：{sorted(unsupported)}")
@@ -533,6 +536,8 @@ class ArrivalPlanner(Planner):
         self.match_times.append((time.perf_counter()-start)*1000)
         before = len(self.plan_rows)
         done = self._dispatch_once(incremental=True)
+        if hasattr(self, "_pair_probe"):
+            self._pair_probe.report(self)
         if self.fragmented and not self._recovery and self.unserved:
             for t in list(self.unserved):
                 started = time.perf_counter()

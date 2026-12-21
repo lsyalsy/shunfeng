@@ -3108,6 +3108,10 @@ class Planner:
             current_arrive = None
             batch_order_ms = 0.0
             k = 0
+            # 可选只读诊断。先拿到实际排序，再在目标单前读取已派前缀。
+            probe = getattr(self, "_pair_probe", None) if rnd == 0 else None
+            if probe is not None:
+                probe.select(self, pending)
             while k < len(pending):
                 task = pending[k]
                 if task.tid in served_this_pass:
@@ -3148,6 +3152,8 @@ class Planner:
                     break
                 order_ms = batch_order_ms
                 batch_order_ms = 0.0
+                if probe is not None and k == probe.index:
+                    probe.compare(self, pending[k:k+2])
                 attempt_base = len(self.attempt_ms)
                 tu_t0 = time.perf_counter()
                 tu = self._u_free(task)
