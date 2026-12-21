@@ -2,7 +2,7 @@
 """verifier/check_basic 的故障注入回归测试。
 
 运行：python test_verifier.py
-只使用临时目录中的 3x3 小图，不依赖官方数据。
+小图和命令行回归均在临时目录输出，命令行检查另需正式输入。
 """
 from __future__ import annotations
 
@@ -512,11 +512,11 @@ class ReleaseGateTests(unittest.TestCase):
         ])
         tag = "M10_3000_200agv_research-verifygate_limit1"
         for extra in ([], ["--no-verify"]):
-            with self.subTest(extra=extra):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as output:
                 p = subprocess.run(
                     [sys.executable, "-c", blocker, "--map", "M10",
                      "--case", "3000", "--agv", "200", "--limit", "1",
-                     "--tag", tag] + extra,
+                     "--tag", tag, "--output-dir", output] + extra,
                     cwd=HERE, capture_output=True, text=True, encoding="utf-8",
                     errors="replace", timeout=120)
                 self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
