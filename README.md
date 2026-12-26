@@ -28,6 +28,23 @@ python -B 研究/code/run_real.py --base 研究/data --map M10 --case 6000 --agv
 
 [验收说明与全量复算](研究/复核/deep验收/README.md) · [44 个源码文件摘要](研究/复核/deep验收/sources.json) · [25 档结果](研究/复核/deep验收/summary.csv) · [串行计时](研究/复核/deep验收/serial_bench.csv)
 
+## 论文插图与绘图代码
+
+[插图目录与逐图下载](研究/论文插图库/README.md) · [12 页图册及图注](研究/论文插图库/论文插图选编.pdf) · [矢量 SVG](研究/论文插图库/SVG/) · [600 DPI PNG](研究/论文插图库/PNG/) · [数据表](研究/论文插图库/数据/) · [Python 脚本](研究/论文插图库/脚本/)
+
+22 张插图按论文实际版宽设计。F07 对照相同输入下的固定最短路与在线方案，F12 展示 200 和 300 台车的逐秒积压，F14 对比五种车型配比。F17 给出三轮实测点和中位数，F18 拆分 SIPP 耗时。图册对每张图标出了建议章节、统计单位和结论边界。
+
+![高负载下两种车队规模的逐秒积压](研究/论文插图库/SVG/F12_backlog.svg)
+
+在仓库根目录运行以下命令即可从汇总数据重画全部图片。图册生成默认使用 Windows 字体。只查看图片无需安装依赖。
+
+~~~powershell
+python -m pip install -r 研究/论文插图库/脚本/requirements.txt
+python -B 研究/论文插图库/脚本/figures.py
+python -B 研究/论文插图库/脚本/book.py
+python -B 研究/论文插图库/脚本/check.py
+~~~
+
 ## 历史主分支与交付记录
 
 以下归档和构建说明对应 bf376d2 及更早版本。复现 deep 请使用上方命令和 deep 专用摘要。

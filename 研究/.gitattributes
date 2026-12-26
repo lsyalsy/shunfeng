@@ -1,0 +1,4 @@
+# deep 验收按原始字节核对源码。仓库同时保留历史 CRLF 与 LF 文件。
+code/*.py -text
+论文插图库/数据/*.csv -text
+论文插图库/SVG/*.svg -text
