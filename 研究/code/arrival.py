@@ -419,12 +419,15 @@ class ArrivalPlanner(Planner):
         turn = np.array([2*self.rt["旋转耗时(秒)"]["差速"] if c.kind == "diff" else 0
                          for c in self.cars])
         homes = [c.home_u for c in self.cars]
+        masks = {}
         cost = []
         for t in jobs:
             empty = self.fU[t.pick][x, y].astype(np.int64)
             back = self.fD[t.drop][x, y].astype(np.int64)
             eta = ready + empty + turn + self._tmin[t.tid]
-            reserve = np.array([h in self._long_homes and h != t.pick for h in homes])
+            if t.pick not in masks:
+                masks[t.pick] = np.array([h in self._long_homes and h != t.pick for h in homes])
+            reserve = masks[t.pick]
             # 等权最小化放笼时刻和回到待命位时刻。静态估计仅作排序。
             returned = eta + back + turn
             excess = (np.maximum(0, eta - self.decision_time - self.single_order_limit)

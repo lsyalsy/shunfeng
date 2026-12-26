@@ -1,4 +1,36 @@
-# 顺丰杯赛题 1.3：转笼中心多 AGV 调度
+# 顺丰杯赛题 1.3 · 多 AGV 在线调度
+
+## 新版源码 deep
+
+本分支 `perf/deep-sipp-acceptance` 的 [研究/code](研究/code/) 就是通过验收的 deep 源码。直接运行 [run_real.py](研究/code/run_real.py) 即可使用，无需打补丁或指定算法开关。deep 指安全区间路径规划（SIPP）的实现优化，未引入神经网络。基准为 [bf376d2](https://github.com/lsyalsy/shunfeng/tree/bf376d28690089c114490de9225813b8e862d89b)。
+
+| 文件和定位 | 相对基准的改动 |
+|---|---|
+| [arrival.py](研究/code/arrival.py) · `_match` | 同一批次内，取笼点相同的任务复用车辆预留判断。下一批重新计算。 |
+| [core.py](研究/code/core.py) · `Reservation` | 记录无车号的预约格，区分可直接扫描的占用与需要回查归属的占用。 |
+| [planner.py](研究/code/planner.py) · `_row_intervals`、`_plan_leg_sipp` | 缓存静态可通行邻格，扫描预约字节行的空闲边界，复用差速转向耗时。遇本车或匿名预约时回到原区间查询，保留停车、反向边与截止时间检查。 |
+
+以上三处包含第一轮缓存改动和第二轮 SIPP 优化。权重和搜索预算保持不变。`deep + hybrid` 另改了回程改派和合批条件，有一项回归失败，仅保留对照数据，本分支未启用。
+
+### 快速复现
+
+在本分支仓库根目录用 PowerShell 执行。验收环境为 Python 3.13.18、NumPy 2.5.4、Numba 0.68.1。
+
+~~~powershell
+$env:PYTHONUTF8 = '1'
+python -m pip install -r 研究/code/requirements.txt
+python -B 研究/复核/deep验收/verify.py
+$out = Join-Path 'log' ('deep_' + (Get-Date -Format 'yyyyMMdd_HHmmss_fff'))
+python -B 研究/code/run_real.py --base 研究/data --map M10 --case 6000 --agv 300 --target-window 6000 --output-dir $out
+~~~
+
+预期为 6695 单全部完成、计量窗内完成 6003 笼、期末积压为 0。验收中 25 个固定档有 19 档达标，所有 25 档的计划及轨迹摘要与基准相同，含 6 个未达标档。高负载三轮同机串行计时的求解中位数从 17.04 秒降至 15.29 秒，SIPP 从 5.21 秒降至 3.54 秒。不同设备的实测时间会变化。
+
+[验收说明与全量复算](研究/复核/deep验收/README.md) · [44 个源码文件摘要](研究/复核/deep验收/sources.json) · [25 档结果](研究/复核/deep验收/summary.csv) · [串行计时](研究/复核/deep验收/serial_bench.csv)
+
+## 历史主分支与交付记录
+
+以下归档和构建说明对应 bf376d2 及更早版本。复现 deep 请使用上方命令和 deep 专用摘要。
 
 **当前主分支统一口径**见[主分支统一验收报告](研究/复核/主分支验收/验收报告.md)。
 

@@ -427,6 +427,7 @@ class Reservation:
         # 做精确失效，不能只依赖 Planner 的任务提交计数（充电/归位也会
         # 直接修改预约表）。
         self.revision = 0
+        self.anonymous = set()
 
     def _row(self, cell: Coord):
         row = self.occ.get(cell)
@@ -485,6 +486,8 @@ class Reservation:
                 self.car_intervals.setdefault(me, []).append(
                     (t, occ[j - 1][0], c))
                 self.interval_index.setdefault(c, []).append(interval)
+            else:
+                self.anonymous.add(c)
             row = self._row(c)
             t1 = occ[j - 1][0]
             if t < 0 or t1 > self.horizon:

@@ -1,0 +1,22 @@
+﻿suite,case,variant,seed,deep_pass,deep_win,deep_peak_ms,dh_pass,dh_win,dh_peak_ms,win_delta,deep_div,dh_div,deep_dist,dh_dist,sha_match_r2
+std9,M10_4500,combined,20261220,True,4500,16.88,True,4500,16.37,0,,,,,
+std9,M10_4500,mirror,20261220,True,4500,9.78,True,4500,17.12,0,,,,,
+std9,M10_4500,shuffle,20261220,True,4501,16.96,True,4501,16.28,0,,,,,
+std9,M05_4500,combined,20261220,True,4501,27.04,False,4499,12.99,-2,,,,,
+std9,M05_4500,mirror,20261220,False,4499,8.29,False,4499,8.47,0,,,,,
+std9,M05_4500,shuffle,20261220,True,4500,15.99,True,4500,16.15,0,,,,,
+std9,M20_4500,combined,20261220,False,4497,14.54,True,4500,11.13,3,,,,,
+std9,M20_4500,mirror,20261220,True,4500,18.08,True,4500,25.12,0,,,,,
+std9,M20_4500,shuffle,20261220,True,4501,9.15,True,4501,8.54,0,,,,,
+dyn1,M20_4500,combined,472931,False,4498,20.38,True,4500,15.91,2,103,0,601424,599149,deep==r1:True
+dyn1,M20_4500,combined,104729,True,4500,15.68,True,4501,8.96,1,100,0,600345,599647,deep==r1:True
+dyn1,M20_4500,combined,123457,False,4499,19.77,False,4498,25.8,-1,134,1,601692,599423,deep==r1:True
+dyn1,M05_4500,combined,104729,False,4499,9.43,True,4500,11.05,1,9,0,580045,580065,deep==r1:True
+dyn1,M10_4500,combined,472931,False,4498,15.43,True,4500,15.66,2,10,0,585996,586043,deep==r1:True
+dyn1,M10_4500,combined,314159,True,4501,12.03,True,4500,14.68,-1,12,0,586517,585945,deep==r1:True
+dyn2,M05_4500,combined,260731,True,4500,10.25,True,4500,11.89,0,5,0,580683,581732,"deep==r1:True, dh==hyb:True"
+dyn2,M10_4500,combined,260731,False,4499,10.56,True,4500,11.15,1,19,0,587105,586559,"deep==r1:True, dh==hyb:True"
+dyn2,M20_4500,combined,260731,False,4498,27.04,False,4499,10.06,1,103,1,602058,598737,"deep==r1:True, dh==hyb:True"
+dyn2,M05_4500,combined,932821,True,4501,13.53,True,4501,12.58,0,5,0,580397,580082,"deep==r1:True, dh==hyb:True"
+dyn2,M10_4500,combined,932821,True,4501,14.23,True,4501,11.9,0,14,0,585574,586116,"deep==r1:True, dh==hyb:True"
+dyn2,M20_4500,combined,932821,True,4500,15.6,True,4500,15.78,0,68,2,600851,600488,"deep==r1:True, dh==hyb:True"

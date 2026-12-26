@@ -1567,6 +1567,34 @@ class Planner:
             self._safe_interval_cache.clear()
         return free
 
+    def _row_intervals(self, cell, me, start, horizon, own):
+        # 字节行是所有车的并集。涉及本车已提交段或没有属主的占用时按原索引精确识别。
+        if cell in own or cell in self.res.anonymous:
+            return self._safe_intervals(cell, me, horizon, start)
+        park = self.res.park.get(cell)
+        if park and park[0] != me and park[1] <= horizon:
+            horizon = park[1] - 1
+        if start > horizon:
+            return []
+        row = self.res.occ.get(cell)
+        if row is None:
+            return [(start, horizon)]
+        # 直接找 0→1、1→0 边界，避免遍历和排序历史区间。
+        stop = horizon + 1
+        a = row.find(1, start, stop)
+        if a < 0:
+            return [(start, horizon)]
+        free = []
+        while a >= 0:
+            if a > start:
+                free.append((start, a - 1))
+            start = row.find(0, a + 1, stop)
+            if start < 0:
+                return free
+            a = row.find(1, start + 1, stop)
+        free.append((start, horizon))
+        return free
+
     def _plan_leg_sipp(self, start: Coord, head: int, kind: str, me: int,
                        target: Coord, t0: int, hold: int = 0,
                        route_kind: str | None = None, avoid_cell=None):
@@ -1602,11 +1630,17 @@ class Planner:
             return v if v < INF else abs(cell[0] - target[0]) + abs(cell[1] - target[1])
 
         intervals = {}
+        own = {pos for a,b,pos in self.res.car_intervals.get(me, ()) if b >= t0 and a <= horizon}
+        edges = self.res.edges
+        diff = kind == "diff"
+        if diff:
+            quarter = int(self.rt["旋转耗时(秒)"]["差速"])
+            turns = (0,quarter,2*quarter,quarter)
 
         def safe(cell):
             out = intervals.get(cell)
             if out is None:
-                out = self._safe_intervals(cell, me, horizon, t0)
+                out = self._row_intervals(cell, me, t0, horizon, own)
                 intervals[cell] = out
             return out
 
@@ -1629,6 +1663,7 @@ class Planner:
         # 展开；若只以 state 为键，前驱后来取得更早 arr 会改写父链，使
         # 已生成后继的 tprev 与上一步 arr 脱节。
         parent = {}
+        neighbors = self.__dict__.setdefault("_static_adj", {})
         w = self.sipp_weight
         heap = [(t0 + w * h(start), t0, start, head,
                  start_iv[0], start_iv[1])]
@@ -1655,20 +1690,21 @@ class Planner:
                 self._sipp_last_timeout = True
                 self._legfail["SIPP超时"] = self._legfail.get("SIPP超时", 0) + 1
                 break
-            for nd, (dx, dy) in enumerate(DIRS):
-                nx, ny = cur[0] + dx, cur[1] + dy
-                if not (0 <= nx < self.g.nx and 0 <= ny < self.g.ny):
-                    continue
-                if not self.g.free[nx, ny]:
-                    continue
-                nxt = (nx, ny)
+            adjacent = neighbors.get(cur)
+            if adjacent is None:
+                adjacent = []
+                for nd, (dx,dy) in enumerate(DIRS):
+                    nx, ny = cur[0]+dx, cur[1]+dy
+                    if 0 <= nx < self.g.nx and 0 <= ny < self.g.ny and self.g.free[nx,ny]:
+                        adjacent.append((nd,(nx,ny)))
+                neighbors[cur] = adjacent
+            for nd, nxt in adjacent:
                 if nxt == avoid_cell:
                     continue
-                nh = hd
-                extra = 0
-                if kind == "diff" and nd != hd:
-                    extra = int(rot_seconds(hd, nd, "diff", self.rt))
-                    nh = nd
+                if diff:
+                    nh, extra = nd, turns[(nd-hd) & 3]
+                else:
+                    nh, extra = hd, 0
                 # arr0 是到达邻格的最早时刻，arr0-1 是当前格最后被占用
                 # 的时刻。安全区间包含 ib，所以 arr0-1 == ib 仍可离开；
                 # 例如无转向、t=ib 时可在 ib 出发、ib+1 到达邻格。
@@ -1679,18 +1715,21 @@ class Planner:
                     continue
                 # 在到达格的安全区间内选择最早到达时刻，同时满足对向边。
                 # 区间已按时间升序排列，最早到达超过 ib+1 就不能再等。
-                for na, nb in safe(nxt):
+                spans = intervals.get(nxt)
+                if spans is None:
+                    spans = intervals[nxt] = self._row_intervals(nxt, me, t0, horizon, own)
+                for na, nb in spans:
                     if na > ib + 1:
                         break
                     if nb < arr0:
                         continue
-                    arr = max(arr0, na)
-                    if (nxt, cur, arr - 1) in self.res.edges:
+                    arr = arr0 if arr0 >= na else na
+                    if (nxt, cur, arr - 1) in edges:
                         # 对向边只在该离开时刻冲突；尝试当前区间内更晚
                         # 的到达时刻，而不是立刻放弃整个安全区间。
                         arr += 1
                         while arr <= nb and arr - 1 <= ib:
-                            if (nxt, cur, arr - 1) not in self.res.edges:
+                            if (nxt, cur, arr - 1) not in edges:
                                 break
                             arr += 1
                         else:
